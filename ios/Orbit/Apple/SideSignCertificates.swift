@@ -31,9 +31,16 @@ struct SideSignCertificates: CertificateService {
             throw SigningCertificateError.limitReached
         }
         let secret = UUID().uuidString
-        try p12.save(try keys.exportP12(password: secret))
-        try p12Password.save(Data(secret.utf8))
-        try serial.save(Data(keys.certificate.serialNumberHex.utf8))
+        do {
+            try p12Password.save(Data(secret.utf8))
+            try serial.save(Data(keys.certificate.serialNumberHex.utf8))
+            try p12.save(try keys.exportP12(password: secret))
+        } catch {
+            // A certificate whose key is lost still counts against the account's limit.
+            forgetStoredKey()
+            _ = try? await portal.revokeCertificate(keys.certificate, for: team, session: auth.session)
+            throw error
+        }
         return SigningCertificate(
             id: keys.certificate.serialNumberHex, name: keys.certificate.commonName ?? "Certificate", machineName: "Orbit",
             expires: keys.certificate.notAfter, isThisIPhones: true)
@@ -42,13 +49,19 @@ struct SideSignCertificates: CertificateService {
     func revoke(_ id: String) async throws {
         let (portal, auth, team) = try await context()
         let all = try await portal.fetchCertificates(for: team, session: auth.session)
-        guard let target = all.first(where: { $0.serialNumberHex == id }) else { return }
-        _ = try await portal.revokeCertificate(target, for: team, session: auth.session)
-        if serial.load().flatMap({ String(data: $0, encoding: .utf8) }) == id {
-            p12.clear()
-            p12Password.clear()
-            serial.clear()
+        if let target = all.first(where: { $0.serialNumberHex == id }) {
+            _ = try await portal.revokeCertificate(target, for: team, session: auth.session)
         }
+        // Also when Apple no longer has it: a key for a gone certificate is dead weight.
+        if serial.load().flatMap({ String(data: $0, encoding: .utf8) }) == id {
+            forgetStoredKey()
+        }
+    }
+
+    private func forgetStoredKey() {
+        p12.clear()
+        p12Password.clear()
+        serial.clear()
     }
 
     private func context() async throws -> (DeveloperPortal, AuthSession, Team) {

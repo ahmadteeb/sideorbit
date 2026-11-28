@@ -149,8 +149,11 @@ struct AppleIDView: View {
             NavigationLink {
                 CertificatesScreen()
             } label: {
-                Label("Signing certificate", systemImage: "checkmark.seal")
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                HStack {
+                    Label("Signing certificate", systemImage: "checkmark.seal")
+                    Spacer()
+                    Image(systemName: "chevron.right").accessibilityHidden(true)
+                }
             }
             .buttonStyle(OrbitSecondaryStyle())
             Button("Sign out of Apple ID", role: .destructive) { confirmingSignOut = true }
@@ -162,7 +165,7 @@ struct AppleIDView: View {
         ) {
             Button("Sign out of Apple ID", role: .destructive) { model.signOut() }
         } message: {
-            Text("Removes the saved password and session from this iPhone. Orbit can't refresh your apps until you sign in again. Installed apps stay.")
+            Text("Removes the saved password, session and certificate key from this iPhone. Orbit can't refresh your apps until you sign in again. Installed apps stay. The certificate stays on your Apple ID until you remove it under Signing certificate first.")
         }
     }
 

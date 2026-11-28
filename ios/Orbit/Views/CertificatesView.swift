@@ -18,6 +18,11 @@ struct CertificatesView: View {
                     .foregroundStyle(OrbitColor.textMuted)
                 if let message = model.errorMessage {
                     ErrorLabel(message: message)
+                    if !model.loaded {
+                        Button("Try again") { Task { await model.load() } }
+                            .buttonStyle(OrbitSecondaryStyle())
+                            .disabled(model.busy)
+                    }
                 }
                 if let activity = model.activity {
                     ProgressView(activity).frame(maxWidth: .infinity)
@@ -27,12 +32,16 @@ struct CertificatesView: View {
                         EmptyStateView(
                             symbol: "checkmark.seal", title: "No certificate yet",
                             message: "Orbit makes one the first time it installs an app. You can make it now."
-                        ) { EmptyView() }
+                        ) {
+                            Button("Create Orbit's certificate") { Task { await model.create() } }
+                                .buttonStyle(OrbitPrimaryStyle())
+                                .disabled(model.busy)
+                        }
                     }
                     ForEach(model.certificates) { certificate in
                         row(certificate)
                     }
-                    if !model.hasOurs {
+                    if !model.hasOurs && !model.certificates.isEmpty {
                         Button("Create Orbit's certificate") { Task { await model.create() } }
                             .buttonStyle(OrbitPrimaryStyle())
                             .disabled(model.busy)
@@ -54,7 +63,7 @@ struct CertificatesView: View {
                 get: { model.pendingRevoke != nil }, set: { if !$0 { model.pendingRevoke = nil } }),
             titleVisibility: .visible, presenting: model.pendingRevoke
         ) { target in
-            Button("Remove \(target.name)", role: .destructive) { Task { await model.confirmRevoke() } }
+            Button("Remove \(describe(target))", role: .destructive) { Task { await model.confirmRevoke() } }
         } message: { target in
             Text(target.isThisIPhones
                  ? "Apps Orbit signed with it stop opening until Orbit signs them again with a new one."
@@ -63,11 +72,20 @@ struct CertificatesView: View {
     }
 
     private var confirmationTitle: String {
-        "Remove \(model.pendingRevoke?.name ?? "this certificate") from your Apple ID?"
+        "Remove \(model.pendingRevoke.map(describe) ?? "this certificate") from your Apple ID?"
+    }
+
+    /// Two certificates can share a name, so add what tells them apart.
+    private func describe(_ certificate: SigningCertificate) -> String {
+        var parts = [certificate.name]
+        if let machine = certificate.machineName { parts.append("made by \(machine)") }
+        if let expires = certificate.expires { parts.append("expires \(expires.formatted(date: .abbreviated, time: .omitted))") }
+        return parts.joined(separator: ", ")
     }
 
     private func row(_ certificate: SigningCertificate) -> some View {
         VStack(alignment: .leading, spacing: OrbitSpace.s) {
+            VStack(alignment: .leading, spacing: OrbitSpace.s) {
             Text(certificate.name).font(.headline).foregroundStyle(OrbitColor.text)
             if certificate.isThisIPhones {
                 Label("Used by Orbit on this iPhone", systemImage: "iphone")
@@ -76,14 +94,21 @@ struct CertificatesView: View {
                 Text("Made by \(machine)").foregroundStyle(OrbitColor.textMuted)
             }
             if let expires = certificate.expires {
+                if expires < Date() {
+                    Label("Expired", systemImage: "xmark.seal.fill").foregroundStyle(OrbitColor.danger)
+                } else if expires.timeIntervalSinceNow < 7 * 86400 {
+                    Label("Expires soon", systemImage: "clock.badge.exclamationmark").foregroundStyle(OrbitColor.warning)
+                }
                 Text("Expires \(expires.formatted(date: .abbreviated, time: .omitted))")
                     .foregroundStyle(OrbitColor.textMuted)
             }
+            }
+            .accessibilityElement(children: .combine)
             Button("Remove…", role: .destructive) { model.askToRevoke(certificate) }
                 .buttonStyle(OrbitSecondaryStyle())
                 .foregroundStyle(OrbitColor.danger)
                 .disabled(model.busy)
-                .accessibilityLabel("Remove \(certificate.name)")
+                .accessibilityLabel("Remove \(describe(certificate))")
         }
         .orbitCard()
     }
