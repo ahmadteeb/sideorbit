@@ -50,8 +50,9 @@ struct SideSignAuthenticator: AppleAuthenticator {
     }
 
     private func anisetteData(through orbit: APIClient) async throws -> AnisetteData {
+        let server = await orbit.server
         let provider = OrbitAnisetteProvider(
-            base: orbit.server.appendingPathComponent("anisette"), token: { try await orbit.freshAccessToken() })
+            base: server.appendingPathComponent("anisette"), token: { try await orbit.freshAccessToken() })
         let folder = try FileManager.default.url(
             for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true
         ).appendingPathComponent("anisette", isDirectory: true)
