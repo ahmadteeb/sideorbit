@@ -41,7 +41,7 @@ Each phase is one PR (or a few sub-PRs) with a slash command in `.claude/command
 *Checked in headless Chromium against the real stack: sign-in, session renewal, service worker, sign-out. Still to check by a human: a real push arriving on an iPhone Home Screen app (needs a deployed server with HTTPS).*
 
 ## Phase 3: iOS app ◐  → `/phase-3`
-- [ ] Resolve **P01** first (SideStore library choice); record in DECISIONS.md. *Researched; the dependency choice awaits the owner (see DECISIONS → P01 research)*
+- [ ] Resolve **P01** first (SideStore library choice); record in DECISIONS.md. *Decided (D40); SideSign pinned (D42). minimuxer arrives in 3c, vendored*
 - [x] Xcode project via **XcodeGen** (`ios/project.yml`) so it builds on CI without a Mac; SPM deps
 - [x] Orbit login (`ASWebAuthenticationSession`), Keychain token storage. *Not yet tried on a device*
 - [ ] Apple ID sign-in (anisette via the gateway, 2FA), Keychain storage, certificate management (create/reuse/revoke with a confirmation)
