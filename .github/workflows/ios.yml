@@ -31,13 +31,21 @@ jobs:
           echo "$RUNNER_TEMP/xcodegen/bin" >> "$GITHUB_PATH"
       - run: xcodegen generate
         working-directory: ios
+      - name: Resolve packages at the committed pins
+        run: |
+          swiftpm=ios/Orbit.xcodeproj/project.xcworkspace/xcshareddata/swiftpm
+          mkdir -p "$swiftpm"
+          cp ios/Package.resolved "$swiftpm/Package.resolved"
+          xcodebuild -project ios/Orbit.xcodeproj -scheme Orbit -resolvePackageDependencies \
+            -onlyUsePackageVersionsFromResolvedFile -derivedDataPath ios/build
+          diff ios/Package.resolved "$swiftpm/Package.resolved"
       - name: Build (unsigned)
         env:
           VERSION: ${{ inputs.version }}
         run: >
           xcodebuild -project ios/Orbit.xcodeproj -scheme Orbit -configuration Release
           -destination 'generic/platform=iOS' -derivedDataPath ios/build
-          CODE_SIGNING_ALLOWED=NO ${VERSION:+MARKETING_VERSION="$VERSION"} build
+          -disableAutomaticPackageResolution CODE_SIGNING_ALLOWED=NO ${VERSION:+MARKETING_VERSION="$VERSION"} build
       - name: Package Orbit.ipa
         run: |
           mkdir Payload
