@@ -17,6 +17,22 @@ public struct AltSource: Equatable, Sendable {
         /// Usage descriptions the app declares, such as camera access.
         public let privacyKeys: [String]
 
+        public init(
+            bundleID: String, name: String, developer: String?, summary: String?, version: String?, size: Int?,
+            minOSVersion: String?, downloadURL: URL, entitlements: [String], privacyKeys: [String]
+        ) {
+            self.bundleID = bundleID
+            self.name = name
+            self.developer = developer
+            self.summary = summary
+            self.version = version
+            self.size = size
+            self.minOSVersion = minOSVersion
+            self.downloadURL = downloadURL
+            self.entitlements = entitlements
+            self.privacyKeys = privacyKeys
+        }
+
         /// Entitlements not named in `unavailableOnFreeAccounts`, shown as declared.
         public var otherEntitlements: [String] {
             entitlements.filter { Self.unavailableName($0) == nil }
