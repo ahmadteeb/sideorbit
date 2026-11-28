@@ -57,3 +57,13 @@ extension PairingModel {
         func clear() {}
     }
 }
+
+extension DeviceLinkModel {
+    static var preview: DeviceLinkModel { DeviceLinkModel(link: PreviewLink()) }
+
+    private struct PreviewLink: DeviceLink {
+        func start(pairingFile: Data) async throws -> LinkProblem? { nil }
+        func readiness() async -> LinkProblem? { nil }
+        func stop() async {}
+    }
+}
