@@ -59,8 +59,9 @@ public final class DeviceLinkModel: ObservableObject {
     private var startedWith: Data?
     private var working = false
 
-    public init(link: DeviceLink) {
+    public init(link: DeviceLink, startingAt state: LinkState = .idle) {
         self.link = link
+        self.state = state
     }
 
     /// Starts, restarts when the pairing file changed, or just rechecks.

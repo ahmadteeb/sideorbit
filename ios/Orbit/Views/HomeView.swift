@@ -163,6 +163,13 @@ struct HomeView: View {
         .orbitCard()
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Connection")
+        .onChange(of: link.state) { state in
+            switch state {
+            case .ready: announce("Connected to this iPhone")
+            case .problem(let problem): announce("\(problem.message) \(problem.fix)")
+            case .idle, .connecting: break
+            }
+        }
         .onChange(of: vpnAppMissing) { missing in
             if missing { announce("LocalDevVPN isn't installed. Install it from the App Store.") }
         }
@@ -177,9 +184,12 @@ struct HomeView: View {
             Label("Connected to this iPhone", systemImage: "checkmark.circle.fill")
                 .foregroundStyle(OrbitColor.primary)
         case .problem(let problem):
-            Label(problem.message, systemImage: "exclamationmark.triangle.fill")
-                .foregroundStyle(OrbitColor.warning)
-            Text(problem.fix).foregroundStyle(OrbitColor.textMuted)
+            VStack(alignment: .leading, spacing: OrbitSpace.s) {
+                Label(problem.message, systemImage: "exclamationmark.triangle.fill")
+                    .foregroundStyle(OrbitColor.warning)
+                Text(problem.fix).foregroundStyle(OrbitColor.textMuted)
+            }
+            .accessibilityElement(children: .combine)
             if problem.kind != .noPairingFile {
                 Button("Try again") { Task { await link.connect(pairingFile: pairing.fileData) } }
                     .buttonStyle(OrbitSecondaryStyle())
@@ -188,7 +198,9 @@ struct HomeView: View {
                 DisclosureGroup("Details") {
                     Text(detail).font(.footnote.monospaced()).foregroundStyle(OrbitColor.textMuted)
                         .frame(maxWidth: .infinity, alignment: .leading)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
+                .frame(minHeight: 44)
                 .foregroundStyle(OrbitColor.text)
             }
         }
@@ -248,4 +260,32 @@ struct HomeView: View {
         HomeView(device: .preview, connection: ConnectionModel(interfaces: { [] }), pairing: .preview, link: .preview, server: nil, expiry: Date().addingTimeInterval(20 * 3600))
     }
     .environment(\.dynamicTypeSize, .accessibility5)
+}
+
+#Preview("Connection problem, largest text") {
+    NavigationStack {
+        HomeView(
+            device: .preview, connection: ConnectionModel(interfaces: { [] }), pairing: .previewWithFile,
+            link: .preview(.problem(LinkProblem(.vpnOff, detail: "NoVPN: No utun interface detected")))  , server: nil,
+            expiry: Date().addingTimeInterval(5 * 86400))
+    }
+    .environment(\.dynamicTypeSize, .accessibility5)
+}
+
+#Preview("Connecting, light") {
+    NavigationStack {
+        HomeView(
+            device: .preview, connection: ConnectionModel(interfaces: { [] }), pairing: .previewWithFile,
+            link: .preview(.connecting), server: nil, expiry: Date().addingTimeInterval(5 * 86400))
+    }
+    .preferredColorScheme(.light)
+}
+
+#Preview("Connected, dark") {
+    NavigationStack {
+        HomeView(
+            device: .preview, connection: ConnectionModel(interfaces: { [NetworkInterface(name: "utun4", isUp: true, ipv4: "10.7.0.1")] }),
+            pairing: .previewWithFile, link: .preview(.ready), server: nil, expiry: Date().addingTimeInterval(5 * 86400))
+    }
+    .preferredColorScheme(.dark)
 }
