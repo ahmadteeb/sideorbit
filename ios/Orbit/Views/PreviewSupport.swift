@@ -27,3 +27,22 @@ extension DeviceModel {
         })
     }
 }
+
+extension AppleSignInModel {
+    static func preview(_ phase: Phase) -> AppleSignInModel {
+        AppleSignInModel(authenticator: PreviewApple(), vault: PreviewVault(), startingAt: phase)
+    }
+}
+
+private struct PreviewApple: AppleAuthenticator {
+    func signIn(
+        appleID: String, password: String, ask: @escaping @Sendable (TwoFactorPrompt) async -> TwoFactorAnswer
+    ) async throws -> AppleAccountInfo { throw AppleSignInCancelled() }
+    func forget() {}
+}
+
+private struct PreviewVault: AppleVault {
+    func load() -> AppleStored? { nil }
+    func save(_ stored: AppleStored) throws {}
+    func clear() {}
+}

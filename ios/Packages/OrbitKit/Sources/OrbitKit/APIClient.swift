@@ -147,6 +147,16 @@ public actor APIClient {
         _ = try? await perform(request("POST", "api/auth/logout", body: ["refresh_token": old.refreshToken]))
     }
 
+    /// An access token with at least a minute left, renewed first if needed.
+    /// For the anisette gateway, which the app reaches without this client.
+    public func freshAccessToken() async throws -> String {
+        guard let tokens else { throw APIError.signedOut }
+        if let expiry = AccessTokenExpiry.date(of: tokens.accessToken), expiry.timeIntervalSinceNow > 60 {
+            return tokens.accessToken
+        }
+        return try await renew(after: tokens).accessToken
+    }
+
     private func authorized(_ method: String, _ path: String, data: Data? = nil) async throws -> Data {
         guard let tokens else { throw APIError.signedOut }
         var call = request(method, path, data: data)
@@ -220,5 +230,21 @@ public actor APIClient {
 
     private func decode<T: Decodable>(_ data: Data) throws -> T {
         try JSONDecoder().decode(T.self, from: data)
+    }
+}
+
+/// Reads `exp` from an access token without verifying it. Only the server's
+/// verdict counts; this just decides when to renew early.
+enum AccessTokenExpiry {
+    static func date(of jwt: String) -> Date? {
+        let parts = jwt.split(separator: ".")
+        guard parts.count == 3 else { return nil }
+        var base64 = parts[1].replacingOccurrences(of: "-", with: "+").replacingOccurrences(of: "_", with: "/")
+        base64 += String(repeating: "=", count: (4 - base64.count % 4) % 4)
+        guard let data = Data(base64Encoded: base64),
+              let claims = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
+              let exp = claims["exp"] as? Double
+        else { return nil }
+        return Date(timeIntervalSince1970: exp)
     }
 }

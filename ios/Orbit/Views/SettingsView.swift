@@ -3,6 +3,7 @@ import SwiftUI
 
 struct SettingsView: View {
     @ObservedObject var model: SignInModel
+    @ObservedObject var apple: AppleSignInModel
     @State private var profile: Profile?
     @State private var errorMessage: String?
     @State private var confirmingSignOut = false
@@ -37,6 +38,19 @@ struct SettingsView: View {
             .listRowBackground(OrbitColor.surface)
 
             Section {
+                NavigationLink {
+                    AppleIDView(model: apple)
+                } label: {
+                    LabeledContent("Apple ID") {
+                        Text(appleStatus).foregroundStyle(OrbitColor.textMuted)
+                    }
+                }
+            } header: {
+                Text("Apple ID").foregroundStyle(OrbitColor.textMuted)
+            }
+            .listRowBackground(OrbitColor.surface)
+
+            Section {
                 Text("Orbit is free software under the AGPL-3.0.")
                 link("Source code", "https://github.com/ahmadteeb/sideorbit")
                 link("SideStore", "https://github.com/SideStore/SideStore")
@@ -59,6 +73,11 @@ struct SettingsView: View {
         } message: {
             Text("Your Orbit account on this iPhone is signed out. Installed apps stay.")
         }
+    }
+
+    private var appleStatus: String {
+        if case .signedIn(let account) = apple.phase { return account.maskedAppleID }
+        return "Not signed in"
     }
 
     @ViewBuilder
@@ -85,6 +104,6 @@ struct SettingsView: View {
 
 #Preview {
     NavigationStack {
-        SettingsView(model: .preview)
+        SettingsView(model: .preview, apple: .preview(.signedOut))
     }
 }
