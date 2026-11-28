@@ -27,7 +27,8 @@ public final class TCPAcceptor {
         addr.sin_len = UInt8(addrLen)
         addr.sin_family = sa_family_t(AF_INET)
         addr.sin_port = port.bigEndian
-        addr.sin_addr.s_addr = INADDR_ANY
+        // Orbit change: loopback only (was INADDR_ANY).
+        addr.sin_addr.s_addr = INADDR_LOOPBACK.bigEndian
 
         let bound = withUnsafePointer(to: &addr) { ptr in
             ptr.withMemoryRebound(to: sockaddr.self, capacity: 1) { sockPtr in

@@ -13,7 +13,22 @@ public struct LinkProblem: Equatable, Sendable {
 
     public init(_ kind: Kind, detail: String? = nil) {
         self.kind = kind
-        self.detail = detail
+        self.detail = detail.map(Self.redact)
+    }
+
+    /// Details get pasted into bug reports: drop device IDs and addresses.
+    static func redact(_ text: String) -> String {
+        var result = text
+        let patterns = [
+            #"[0-9A-Fa-f]{8}-[0-9A-Fa-f]{16}"#,
+            #"[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}"#,
+            #"\b\d{1,3}(\.\d{1,3}){3}\b"#,
+            #"[0-9A-Fa-f]{2}(:[0-9A-Fa-f]{2}){5}"#,
+        ]
+        for pattern in patterns {
+            result = result.replacingOccurrences(of: pattern, with: "…", options: .regularExpression)
+        }
+        return result.count > 300 ? String(result.prefix(300)) + "…" : result
     }
 
     public var message: String {
@@ -86,7 +101,7 @@ public final class DeviceLinkModel: ObservableObject {
                 }
                 startedWith = pairingFile
             } catch {
-                state = .problem(LinkProblem(.other, detail: String(describing: error)))
+                state = .problem(LinkProblem(.other, detail: String(describing: error)))  // redacted by LinkProblem
                 return
             }
         }

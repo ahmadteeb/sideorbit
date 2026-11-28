@@ -13,6 +13,8 @@ final class MinimuxerDeviceLink: DeviceLink, @unchecked Sendable {
     private var emproxyStarted = false
 
     func start(pairingFile: Data) async throws -> LinkProblem? {
+        // The default backend doesn't run the usbmuxd proxy that serves the pairing record.
+        muxer.set(MinimuxerParams(backend: .idevice))
         muxer.core.setLogging(false)
         try await startEmproxyOnce()
         // An empty override lets minimuxer find the VPN peer on its own.
@@ -25,7 +27,9 @@ final class MinimuxerDeviceLink: DeviceLink, @unchecked Sendable {
         let folder = try FileManager.default.url(
             for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true
         ).appendingPathComponent("minimuxer", isDirectory: true)
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(
+            at: folder, withIntermediateDirectories: true,
+            attributes: [.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication])
         do {
             try await muxer.core.start(pairingFile: String(decoding: pairingFile, as: UTF8.self), mountPath: folder.path)
         } catch let error as MinimuxerError {
@@ -46,11 +50,9 @@ final class MinimuxerDeviceLink: DeviceLink, @unchecked Sendable {
     }
 
     private func startEmproxyOnce() async throws {
-        let first = lock.withLock { () -> Bool in
-            defer { emproxyStarted = true }
-            return !emproxyStarted
-        }
-        if first { try await muxer.emproxy.start() }
+        if lock.withLock({ emproxyStarted }) { return }
+        try await muxer.emproxy.start()
+        lock.withLock { emproxyStarted = true }
     }
 
     private static func problem(for error: MinimuxerError) -> LinkProblem {

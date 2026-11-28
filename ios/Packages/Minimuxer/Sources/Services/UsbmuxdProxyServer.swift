@@ -63,6 +63,8 @@ final internal class UsbmuxdProxyServer {
         }
         let params = NWParameters.tcp
         params.allowLocalEndpointReuse = true
+        // Orbit change: loopback only. This server hands out the pairing record.
+        params.requiredLocalEndpoint = NWEndpoint.hostPort(host: .ipv4(.loopback), port: port)
 
         let newListener = try NWListener(using: params, on: port)
 
@@ -130,8 +132,21 @@ final internal class UsbmuxdProxyServer {
     }
 
     private func handleConnection(_ connection: NWConnection) {
+        // Orbit change: refuse anything that isn't a local connection.
+        guard case .hostPort(let host, _) = connection.endpoint, Self.isLoopback(host) else {
+            connection.cancel()
+            return
+        }
         connection.start(queue: queue)
         readNextPacket(on: connection)
+    }
+
+    private static func isLoopback(_ host: NWEndpoint.Host) -> Bool {
+        switch host {
+        case .ipv4(let address): address == IPv4Address.loopback
+        case .ipv6(let address): address == IPv6Address.loopback
+        default: false
+        }
     }
 
     private func readNextPacket(on connection: NWConnection) {

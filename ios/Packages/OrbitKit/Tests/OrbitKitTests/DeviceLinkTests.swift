@@ -19,6 +19,21 @@ private final class FakeLink: DeviceLink, @unchecked Sendable {
 
 private struct Boom: Error {}
 
+final class LinkProblemTests: XCTestCase {
+    func testDetailsDropDeviceIDsAndAddresses() {
+        let text = "Connect: failed for 00008110-001A2B3C4D5E6F78 at 10.7.0.1 mac aa:bb:cc:dd:ee:ff id 123E4567-E89B-12D3-A456-426614174000"
+        let detail = LinkProblem(.other, detail: text).detail ?? ""
+        for secret in ["00008110", "10.7.0.1", "aa:bb:cc", "123E4567"] {
+            XCTAssertFalse(detail.contains(secret), secret)
+        }
+        XCTAssertTrue(detail.hasPrefix("Connect: failed"))
+    }
+
+    func testLongDetailsAreCut() {
+        XCTAssertLessThanOrEqual(LinkProblem(.other, detail: String(repeating: "x", count: 1000)).detail?.count ?? 0, 301)
+    }
+}
+
 @MainActor
 final class DeviceLinkModelTests: XCTestCase {
     func testNoPairingFileIsAProblemWithAFix() async {
