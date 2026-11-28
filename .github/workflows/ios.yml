@@ -37,7 +37,7 @@ jobs:
           mkdir -p "$swiftpm"
           cp ios/Package.resolved "$swiftpm/Package.resolved"
           xcodebuild -project ios/Orbit.xcodeproj -scheme Orbit -resolvePackageDependencies \
-            -onlyUsePackageVersionsFromResolvedFile -derivedDataPath ios/build
+            -derivedDataPath ios/build
           diff ios/Package.resolved "$swiftpm/Package.resolved" || { cat "$swiftpm/Package.resolved"; exit 1; }
       - name: Build (unsigned)
         env:
