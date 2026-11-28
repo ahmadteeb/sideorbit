@@ -1,0 +1,211 @@
+import Combine
+import Foundation
+
+/// An app Orbit put on this iPhone.
+public struct InstalledApp: Codable, Equatable, Identifiable, Sendable {
+    public var id: String { installedBundleID }
+    /// The app's own bundle ID, as its source lists it.
+    public let bundleID: String
+    /// What it was installed as: a free Apple ID needs an ID of its own.
+    public let installedBundleID: String
+    public let name: String
+    public let version: String?
+    public let downloadURL: URL
+    public let installedAt: Date
+    /// When the signature stops working.
+    public let expires: Date
+
+    public init(
+        bundleID: String, installedBundleID: String, name: String, version: String?,
+        downloadURL: URL, installedAt: Date, expires: Date
+    ) {
+        self.bundleID = bundleID
+        self.installedBundleID = installedBundleID
+        self.name = name
+        self.version = version
+        self.downloadURL = downloadURL
+        self.installedAt = installedAt
+        self.expires = expires
+    }
+}
+
+public protocol InstalledAppStore: Sendable {
+    func load() -> [InstalledApp]
+    func save(_ apps: [InstalledApp]) throws
+}
+
+/// A JSON file in Application Support, protected until first unlock so a
+/// background refresh can read it.
+public struct FileInstalledAppStore: InstalledAppStore {
+    private let url: URL
+
+    public init(url: URL? = nil) {
+        self.url = url ?? (try? FileManager.default.url(
+            for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true
+        ).appendingPathComponent("installed-apps.json")) ?? URL(fileURLWithPath: "/dev/null")
+    }
+
+    public func load() -> [InstalledApp] {
+        guard let data = try? Data(contentsOf: url) else { return [] }
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        return (try? decoder.decode([InstalledApp].self, from: data)) ?? []
+    }
+
+    public func save(_ apps: [InstalledApp]) throws {
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        var options: Data.WritingOptions = [.atomic]
+        #if os(iOS)
+        options.insert(.completeFileProtectionUntilFirstUserAuthentication)
+        #endif
+        try encoder.encode(apps).write(to: url, options: options)
+    }
+}
+
+/// The steps the install sheet names, in order (design-system/orbit/pages/ios.md).
+public enum InstallStep: Int, CaseIterable, Sendable {
+    case preparing, signing, uploading, installing
+
+    public var title: String {
+        switch self {
+        case .preparing: "Preparing"
+        case .signing: "Signing"
+        case .uploading: "Uploading"
+        case .installing: "Installing"
+        }
+    }
+}
+
+/// Why an install stopped, with what to do about it.
+public enum InstallFailure: Error, Equatable, LocalizedError {
+    case notSignedInToApple
+    case appleSessionEnded
+    case deviceNotReady(LinkProblem)
+    case tooBig
+    case downloadFailed
+    case notAnApp
+    case appIDLimit
+    case certificateLimit
+    case other(String)
+
+    public var errorDescription: String? {
+        switch self {
+        case .notSignedInToApple: "Sign in to Apple first (Settings > Apple ID)."
+        case .appleSessionEnded: "Your Apple session ended. Sign out of Apple ID in Settings and sign in again."
+        case .deviceNotReady(let problem): "\(problem.message) \(problem.fix)"
+        case .tooBig: "That app is too big for Orbit to install (the limit is 500 MB)."
+        case .downloadFailed: "Orbit couldn't download the app. Check your connection and try again."
+        case .notAnApp: "That download isn't an iPhone app Orbit can install. Tell whoever runs the source."
+        case .appIDLimit: "Your free Apple ID has used all its App IDs for this week. Apple frees them 7 days after they were made. Try again later or remove an app."
+        case .certificateLimit: "Your Apple ID already has the most certificates it can have. Remove one under Settings > Apple ID > Signing certificate."
+        case .other(let text): text
+        }
+    }
+}
+
+public protocol AppInstaller: Sendable {
+    /// Downloads, signs, uploads and installs. `step` is called as each begins.
+    func install(_ app: AltSource.App, step: @escaping @Sendable (InstallStep) -> Void) async throws -> InstalledApp
+    func remove(_ app: InstalledApp) async throws
+}
+
+@MainActor
+public final class InstallModel: ObservableObject {
+    public enum State: Equatable {
+        case idle
+        case working(InstallStep)
+        case done(InstalledApp)
+        case failed(String)
+    }
+
+    @Published public private(set) var state = State.idle
+    @Published public private(set) var installed: [InstalledApp]
+
+    private let installer: AppInstaller
+    private let store: InstalledAppStore
+    private let linkState: @MainActor () -> LinkState
+    private var running = false
+
+    /// `startingAt` is for previews.
+    public init(
+        installer: AppInstaller, store: InstalledAppStore, linkState: @escaping @MainActor () -> LinkState,
+        startingAt state: State = .idle
+    ) {
+        self.installer = installer
+        self.store = store
+        self.linkState = linkState
+        self.state = state
+        installed = store.load()
+    }
+
+    public var busy: Bool {
+        if case .working = state { return true }
+        return false
+    }
+
+    public func installedApp(bundleID: String) -> InstalledApp? {
+        installed.first { $0.bundleID == bundleID }
+    }
+
+    public func reset() {
+        if !busy { state = .idle }
+    }
+
+    public func install(_ app: AltSource.App) async {
+        guard !running else { return }
+        running = true
+        defer { running = false }
+        switch linkState() {
+        case .ready: break
+        case .problem(let problem):
+            state = .failed(InstallFailure.deviceNotReady(problem).errorDescription ?? "")
+            return
+        case .idle, .connecting:
+            state = .failed("Orbit is still connecting to this iPhone. Wait a moment and try again.")
+            return
+        }
+        state = .working(.preparing)
+        do {
+            let result = try await installer.install(app) { [weak self] step in
+                Task { @MainActor in self?.state = .working(step) }
+            }
+            // A newer install of the same app replaces the older record.
+            var list = installed.filter { $0.installedBundleID != result.installedBundleID }
+            list.append(result)
+            installed = list
+            do {
+                try store.save(list)
+            } catch {
+                // The app is on the phone; only the list couldn't be kept.
+            }
+            state = .done(result)
+        } catch {
+            state = .failed((error as? LocalizedError)?.errorDescription ?? "The install didn't finish. Try again.")
+        }
+    }
+}
+
+/// Checks an IPA's file list before anything is extracted. The archive comes from
+/// a third-party source, and the unzip code joins each name onto a folder, so a
+/// name like `../../x` would write outside it.
+public enum IPAArchiveCheck {
+    public static let maxUncompressedBytes: Int64 = 2 << 30
+    public static let maxEntries = 50_000
+
+    public static func validate(_ entries: [(name: String, size: Int64)]) throws {
+        guard !entries.isEmpty, entries.count <= maxEntries else { throw InstallFailure.notAnApp }
+        var total: Int64 = 0
+        var hasApp = false
+        for entry in entries {
+            let name = entry.name
+            guard !name.isEmpty, !name.hasPrefix("/"), !name.contains("\\"), !name.contains("\0"),
+                  !name.split(separator: "/", omittingEmptySubsequences: false).contains("..")
+            else { throw InstallFailure.notAnApp }
+            total += max(entry.size, 0)
+            if total > maxUncompressedBytes { throw InstallFailure.tooBig }
+            if name.hasPrefix("Payload/"), name.contains(".app/") { hasApp = true }
+        }
+        guard hasApp else { throw InstallFailure.notAnApp }
+    }
+}

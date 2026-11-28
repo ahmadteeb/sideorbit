@@ -252,6 +252,8 @@ struct SourceView: View {
 
 struct AppDetailView: View {
     let app: AltSource.App
+    @EnvironmentObject private var installs: InstallModel
+    @State private var installing = false
 
     var body: some View {
         List {
@@ -302,13 +304,22 @@ struct AppDetailView: View {
             .listRowBackground(OrbitColor.surface)
 
             Section {
-                Text("Installing apps isn't built yet.")
+                if let installed = installs.installedApp(bundleID: app.bundleID) {
+                    Label("Installed. Expires \(installed.expires.formatted(date: .abbreviated, time: .omitted)).", systemImage: "checkmark.circle.fill")
+                        .foregroundStyle(OrbitColor.primary)
+                }
+                Button(installs.installedApp(bundleID: app.bundleID) == nil ? "Install" : "Install again") { installing = true }
+                    .buttonStyle(OrbitPrimaryStyle())
+                    .disabled(installs.busy)
+                Text("Orbit downloads it straight from \(app.downloadURL.host ?? "its source"), signs it on this iPhone with your Apple ID and installs it. Nothing about your Apple ID goes to Orbit's server.")
+                    .font(.callout)
                     .foregroundStyle(OrbitColor.textMuted)
             }
             .listRowBackground(OrbitColor.surface)
         }
         .orbitList()
         .navigationTitle(app.name)
+        .sheet(isPresented: $installing) { InstallSheet(installs: installs, app: app) }
     }
 
     @ViewBuilder
