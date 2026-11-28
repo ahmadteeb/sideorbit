@@ -66,10 +66,12 @@ struct MainTabView: View {
 
 #Preview("Dark") {
     MainTabView(model: .preview, device: .preview, apple: .preview(.signedOut), pairing: .preview, link: .preview)
+        .environmentObject(InstallModel.previewWithApps)
         .preferredColorScheme(.dark)
 }
 
 #Preview("Light, largest text") {
     MainTabView(model: .preview, device: .preview, apple: .preview(.signedOut), pairing: .preview, link: .preview)
+        .environmentObject(InstallModel.previewWithApps)
         .environment(\.dynamicTypeSize, .accessibility5)
 }

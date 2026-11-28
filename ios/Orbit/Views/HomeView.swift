@@ -15,12 +15,17 @@ struct HomeView: View {
     @State private var reminders = Reminders.wanted
     @State private var blocked = false
     @State private var vpnAppMissing = false
+    @EnvironmentObject private var installs: InstallModel
+    @State private var removing: InstalledApp?
+    @State private var removeError: String?
+    @State private var removingNow = false
 
     var body: some View {
         ScrollView {
             VStack(spacing: OrbitSpace.xl) {
                 orbit
                 connectionStrip
+                myApps
                 listing
                 Text("Installing and refreshing other apps isn't built yet.")
                     .font(.callout)
@@ -175,6 +180,70 @@ struct HomeView: View {
         }
     }
 
+    /// Apps Orbit installed, how long they have, and how many slots are used.
+    private var myApps: some View {
+        VStack(alignment: .leading, spacing: OrbitSpace.m) {
+            Text("My apps").font(.headline).foregroundStyle(OrbitColor.text)
+                .accessibilityAddTraits(.isHeader)
+            VStack(alignment: .leading, spacing: OrbitSpace.xs) {
+                HStack(spacing: OrbitSpace.xs) {
+                    ForEach(0..<InstallModel.freeSlots, id: \.self) { index in
+                        RoundedRectangle(cornerRadius: OrbitRadius.sm)
+                            .fill(index < installs.slotsUsed ? OrbitColor.primary : OrbitColor.surface2)
+                            .frame(height: 8)
+                    }
+                }
+                .accessibilityHidden(true)
+                Text("\(installs.slotsUsed) of \(InstallModel.freeSlots) app slots used")
+                    .font(.callout).foregroundStyle(OrbitColor.textMuted)
+                if installs.slotsUsed >= InstallModel.freeSlots {
+                    Text("A free Apple ID keeps three apps at a time. Remove one to install another.")
+                        .font(.callout).foregroundStyle(OrbitColor.textMuted)
+                }
+            }
+            if installs.installed.isEmpty {
+                Text("Nothing installed yet. Pick an app in Browse.")
+                    .foregroundStyle(OrbitColor.textMuted)
+            }
+            ForEach(installs.installed) { app in
+                VStack(alignment: .leading, spacing: OrbitSpace.s) {
+                    VStack(alignment: .leading, spacing: OrbitSpace.xs) {
+                        Text(app.name).font(.headline).foregroundStyle(OrbitColor.text)
+                        if let version = app.version {
+                            Text(version).font(.footnote.monospaced()).foregroundStyle(OrbitColor.textMuted)
+                        }
+                        TimelineView(.everyMinute) { context in
+                            StatusLabel(status: status(app.expires, now: context.date))
+                        }
+                    }
+                    .accessibilityElement(children: .combine)
+                    Button("Remove \(app.name)…") { removing = app }
+                        .buttonStyle(OrbitDestructiveStyle())
+                        .disabled(removingNow)
+                }
+                .padding(.top, OrbitSpace.s)
+            }
+            if let removeError { ErrorLabel(message: removeError) }
+        }
+        .orbitCard()
+        .confirmationDialog(
+            "Remove \(removing?.name ?? "this app") from this iPhone?",
+            isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
+            titleVisibility: .visible, presenting: removing
+        ) { app in
+            Button("Remove \(app.name)", role: .destructive) {
+                Task {
+                    removingNow = true
+                    removeError = await installs.remove(app)
+                    removingNow = false
+                    if let removeError { announce(removeError) }
+                }
+            }
+        } message: { app in
+            Text("\(app.name) and its data are deleted from this iPhone. You can install it again from Browse.")
+        }
+    }
+
     @ViewBuilder
     private var thisIPhone: some View {
         switch link.state {
@@ -245,6 +314,7 @@ struct HomeView: View {
     NavigationStack {
         HomeView(device: .preview, connection: ConnectionModel(interfaces: { [] }), pairing: .preview, link: .preview, server: nil, expiry: Date().addingTimeInterval(5 * 86400))
     }
+    .environmentObject(InstallModel.previewWithApps)
     .preferredColorScheme(.dark)
 }
 
@@ -252,6 +322,7 @@ struct HomeView: View {
     NavigationStack {
         HomeView(device: .preview, connection: ConnectionModel(interfaces: { [NetworkInterface(name: "utun4", isUp: true, ipv4: "10.7.0.1")] }), pairing: .preview, link: .preview, server: nil, expiry: Date().addingTimeInterval(5 * 86400))
     }
+    .environmentObject(InstallModel.previewWithApps)
     .preferredColorScheme(.light)
 }
 
@@ -259,6 +330,7 @@ struct HomeView: View {
     NavigationStack {
         HomeView(device: .preview, connection: ConnectionModel(interfaces: { [] }), pairing: .preview, link: .preview, server: nil, expiry: Date().addingTimeInterval(20 * 3600))
     }
+    .environmentObject(InstallModel.previewWithApps)
     .environment(\.dynamicTypeSize, .accessibility5)
 }
 
@@ -269,6 +341,7 @@ struct HomeView: View {
             link: .preview(.problem(LinkProblem(.vpnOff, detail: "NoVPN: No utun interface detected")))  , server: nil,
             expiry: Date().addingTimeInterval(5 * 86400))
     }
+    .environmentObject(InstallModel.previewWithApps)
     .environment(\.dynamicTypeSize, .accessibility5)
 }
 
@@ -278,6 +351,7 @@ struct HomeView: View {
             device: .preview, connection: ConnectionModel(interfaces: { [] }), pairing: .previewWithFile,
             link: .preview(.connecting), server: nil, expiry: Date().addingTimeInterval(5 * 86400))
     }
+    .environmentObject(InstallModel.previewWithApps)
     .preferredColorScheme(.light)
 }
 
@@ -287,5 +361,6 @@ struct HomeView: View {
             device: .preview, connection: ConnectionModel(interfaces: { [NetworkInterface(name: "utun4", isUp: true, ipv4: "10.7.0.1")] }),
             pairing: .previewWithFile, link: .preview(.ready), server: nil, expiry: Date().addingTimeInterval(5 * 86400))
     }
+    .environmentObject(InstallModel.previewWithApps)
     .preferredColorScheme(.dark)
 }
