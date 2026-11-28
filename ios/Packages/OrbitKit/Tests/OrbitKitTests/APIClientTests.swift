@@ -88,3 +88,40 @@ final class APIClientTests: XCTestCase {
         XCTAssertNil(store.tokens)
     }
 }
+
+final class FreshAccessTokenTests: XCTestCase {
+    private func jwt(expiringIn seconds: TimeInterval) -> String {
+        let payload = Data(#"{"exp":\#(Int(Date().timeIntervalSince1970 + seconds))}"#.utf8)
+            .base64EncodedString().replacingOccurrences(of: "=", with: "")
+            .replacingOccurrences(of: "+", with: "-").replacingOccurrences(of: "/", with: "_")
+        return "e30.\(payload).sig"
+    }
+
+    func testAValidTokenIsReturnedWithoutRenewing() async throws {
+        let valid = jwt(expiringIn: 600)
+        let store = MemoryStore(Tokens(accessToken: valid, refreshToken: "refresh-0"))
+        let transport = StubTransport { _ in (500, "{}") }
+        let client = APIClient(server: serverURL, store: store, transport: transport)
+        let token = try await client.freshAccessToken()
+        XCTAssertEqual(token, valid)
+        XCTAssertTrue(transport.requests.isEmpty)
+    }
+
+    func testATokenAboutToExpireIsRenewed() async throws {
+        let store = MemoryStore(Tokens(accessToken: jwt(expiringIn: 20), refreshToken: "refresh-0"))
+        let transport = StubTransport { _ in (200, tokensJSON(1)) }
+        let client = APIClient(server: serverURL, store: store, transport: transport)
+        let token = try await client.freshAccessToken()
+        XCTAssertEqual(token, "access-1")
+    }
+
+    func testSignedOutIsReported() async {
+        let client = APIClient(server: serverURL, store: MemoryStore(), transport: StubTransport { _ in (500, "") })
+        do {
+            _ = try await client.freshAccessToken()
+            XCTFail("expected an error")
+        } catch {
+            XCTAssertEqual(error as? APIError, .signedOut)
+        }
+    }
+}

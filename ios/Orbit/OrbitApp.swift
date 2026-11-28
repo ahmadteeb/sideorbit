@@ -5,6 +5,7 @@ import SwiftUI
 struct OrbitApp: App {
     @StateObject private var model: SignInModel
     @StateObject private var device: DeviceModel
+    @StateObject private var apple: AppleSignInModel
 
     init() {
         let model = OrbitApp.makeModel()
@@ -12,11 +13,13 @@ struct OrbitApp: App {
         _device = StateObject(wrappedValue: DeviceModel(
             client: { model.currentClient() }, registration: ThisDevice.registration,
             sessionEnded: { await model.sessionEnded() }))
+        _apple = StateObject(wrappedValue: AppleSignInModel(
+            authenticator: SideSignAuthenticator(orbit: { model.currentClient() }), vault: KeychainAppleVault()))
     }
 
     var body: some Scene {
         WindowGroup {
-            RootView(model: model, device: device)
+            RootView(model: model, device: device, apple: apple)
                 // Emailed sign-in links come back through the orbit:// scheme.
                 .onOpenURL { url in
                     Task { await model.handle(callback: url) }

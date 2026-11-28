@@ -5,12 +5,14 @@ import SwiftUI
 struct MainTabView: View {
     @ObservedObject var model: SignInModel
     @ObservedObject var device: DeviceModel
+    @ObservedObject var apple: AppleSignInModel
     @StateObject private var browse: BrowseModel
     @Environment(\.scenePhase) private var scenePhase
 
-    init(model: SignInModel, device: DeviceModel) {
+    init(model: SignInModel, device: DeviceModel, apple: AppleSignInModel) {
         self.model = model
         self.device = device
+        self.apple = apple
         _browse = StateObject(wrappedValue: BrowseModel(
             client: { model.currentClient() }, sessionEnded: { await model.sessionEnded() }))
     }
@@ -34,7 +36,7 @@ struct MainTabView: View {
             .tabItem { Label("Activity", systemImage: "clock.arrow.circlepath").environment(\.symbolVariants, .none) }
 
             NavigationStack {
-                SettingsView(model: model)
+                SettingsView(model: model, apple: apple)
             }
             .tabItem { Label("Settings", systemImage: "gearshape").environment(\.symbolVariants, .none) }
         }
@@ -58,11 +60,11 @@ struct MainTabView: View {
 }
 
 #Preview("Dark") {
-    MainTabView(model: .preview, device: .preview)
+    MainTabView(model: .preview, device: .preview, apple: .preview(.signedOut))
         .preferredColorScheme(.dark)
 }
 
 #Preview("Light, largest text") {
-    MainTabView(model: .preview, device: .preview)
+    MainTabView(model: .preview, device: .preview, apple: .preview(.signedOut))
         .environment(\.dynamicTypeSize, .accessibility5)
 }
