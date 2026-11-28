@@ -105,8 +105,7 @@ struct CertificatesView: View {
             }
             .accessibilityElement(children: .combine)
             Button("Remove…", role: .destructive) { model.askToRevoke(certificate) }
-                .buttonStyle(OrbitSecondaryStyle())
-                .foregroundStyle(OrbitColor.danger)
+                .buttonStyle(OrbitDestructiveStyle())
                 .disabled(model.busy)
                 .accessibilityLabel("Remove \(describe(certificate))")
         }

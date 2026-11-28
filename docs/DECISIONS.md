@@ -47,6 +47,7 @@ Format: **ID · Decision** · *Why* · Alternatives rejected. Add new entries at
 | D41 | **Local network testing: `deploy/local.sh` with Caddy's local authority, a mail catcher and `SMTP_ALLOW_PLAINTEXT`, which the server accepts only when `PUBLIC_URL` is a local address** | The owner tests on this machine; ports 80/443 are taken and there is no domain or mail server | Logging sign-in links; disabling TLS |
 | D42 | **SideSign is pinned in `ios/project.yml` and every transitive dependency in the committed `ios/Package.resolved`; CI builds only from that file. minimuxer can't be added by revision (its manifest uses local path packages), so 3c vendors it at `12be70d` (D43). Orbit must never enable SideSign's logging** | Reviewed 2026-11-28: GSACryptoKit (`eae2590`) is SRP and crypto math with no network, logging or storage. In SideSign (`752d1ef`) the password is hashed and run through PBKDF2 before it goes to `gsa.apple.com`, and no log line prints it. `debugLog` always prints, including raw auth responses on error paths, and the gated `verboseLog` prints the session token and Apple ID. SideSign has no license file; its dependencies show AGPL-3.0 or no declared license | Tracking branches; forking |
 | D43 | **minimuxer is copied into `ios/Packages/Minimuxer` at `12be70d` (AGPL-3.0, unchanged; see its `VENDORED.md`). Its dependencies RemotePairingKit (`e3f70d1`) and ZIPFoundation are pinned in `ios/Package.resolved` with the rest** | Reviewed 2026-11-28: minimuxer and RemotePairingKit make no network calls except minimuxer fetching public developer-disk-image files from GitHub, and neither writes files; logging is `print` only, so keep it off. The `idevice` and `libimobiledevice` xcframeworks and OpenSSL are prebuilt binary downloads pinned by URL and checksum; they cannot be audited from source here | A remote dependency (SwiftPM refuses it); forking |
+| D44 | **P11: the pairing file lives in the Keychain, readable after the first unlock, this device only, never synced** | A background refresh runs with the screen locked; the Keychain class covers that and keeps it out of backups. Import checks key presence and types and reads at most 256 KB | A file in the app sandbox |
 
 ## Pending decisions (to be resolved during the named phase)
 
@@ -57,7 +58,6 @@ Format: **ID · Decision** · *Why* · Alternatives rejected. Add new entries at
 | P05 | LiveContainer license and integration (built-in store mode) | 5 |
 | P06 | Code signing: Apple notarization / Windows Authenticode certificates (cost vs warnings) | 6 |
 | P10 | Protecting the shared email and provisioning caps: captcha or proof of work when they run low (D24 ruled a captcha out), or reserve a share for established accounts | 6 |
-| P11 | Pairing file protection class, given refresh must run with the screen locked | 3 |
 | P12 | Keep secret query tokens in saved source URLs? Encrypt backups? | 6 |
 
 ## P01 research (2026-11-27, SideStore `develop` at 4f3d18d)

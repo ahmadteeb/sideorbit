@@ -6,6 +6,7 @@ struct OrbitApp: App {
     @StateObject private var model: SignInModel
     @StateObject private var device: DeviceModel
     @StateObject private var apple: AppleSignInModel
+    @StateObject private var pairing = PairingModel(store: KeychainPairingStore())
 
     init() {
         let model = OrbitApp.makeModel()
@@ -19,7 +20,7 @@ struct OrbitApp: App {
 
     var body: some Scene {
         WindowGroup {
-            RootView(model: model, device: device, apple: apple)
+            RootView(model: model, device: device, apple: apple, pairing: pairing)
                 // Emailed sign-in links come back through the orbit:// scheme.
                 .onOpenURL { url in
                     Task { await model.handle(callback: url) }

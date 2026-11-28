@@ -4,6 +4,7 @@ import SwiftUI
 struct SettingsView: View {
     @ObservedObject var model: SignInModel
     @ObservedObject var apple: AppleSignInModel
+    @ObservedObject var pairing: PairingModel
     @State private var profile: Profile?
     @State private var errorMessage: String?
     @State private var confirmingSignOut = false
@@ -43,6 +44,13 @@ struct SettingsView: View {
                 } label: {
                     LabeledContent("Apple ID") {
                         Text(appleStatus).foregroundStyle(OrbitColor.textMuted)
+                    }
+                }
+                NavigationLink {
+                    PairingView(model: pairing)
+                } label: {
+                    LabeledContent("Pairing file") {
+                        Text(pairing.info == nil ? "Not imported" : "Saved").foregroundStyle(OrbitColor.textMuted)
                     }
                 }
             } header: {
@@ -104,6 +112,6 @@ struct SettingsView: View {
 
 #Preview {
     NavigationStack {
-        SettingsView(model: .preview, apple: .preview(.signedOut))
+        SettingsView(model: .preview, apple: .preview(.signedOut), pairing: .preview)
     }
 }
