@@ -7,15 +7,17 @@ struct MainTabView: View {
     @ObservedObject var device: DeviceModel
     @ObservedObject var apple: AppleSignInModel
     @ObservedObject var pairing: PairingModel
+    @ObservedObject var link: DeviceLinkModel
     @StateObject private var connection = ConnectionModel()
     @StateObject private var browse: BrowseModel
     @Environment(\.scenePhase) private var scenePhase
 
-    init(model: SignInModel, device: DeviceModel, apple: AppleSignInModel, pairing: PairingModel) {
+    init(model: SignInModel, device: DeviceModel, apple: AppleSignInModel, pairing: PairingModel, link: DeviceLinkModel) {
         self.model = model
         self.device = device
         self.apple = apple
         self.pairing = pairing
+        self.link = link
         _browse = StateObject(wrappedValue: BrowseModel(
             client: { model.currentClient() }, sessionEnded: { await model.sessionEnded() }))
     }
@@ -23,7 +25,7 @@ struct MainTabView: View {
     var body: some View {
         TabView {
             NavigationStack {
-                HomeView(device: device, connection: connection, pairing: pairing, server: ServerAddress.parse(model.serverText))
+                HomeView(device: device, connection: connection, pairing: pairing, link: link, server: ServerAddress.parse(model.serverText))
             }
             .tabItem { Label("Home", systemImage: "house").environment(\.symbolVariants, .none) }
 
@@ -63,11 +65,11 @@ struct MainTabView: View {
 }
 
 #Preview("Dark") {
-    MainTabView(model: .preview, device: .preview, apple: .preview(.signedOut), pairing: .preview)
+    MainTabView(model: .preview, device: .preview, apple: .preview(.signedOut), pairing: .preview, link: .preview)
         .preferredColorScheme(.dark)
 }
 
 #Preview("Light, largest text") {
-    MainTabView(model: .preview, device: .preview, apple: .preview(.signedOut), pairing: .preview)
+    MainTabView(model: .preview, device: .preview, apple: .preview(.signedOut), pairing: .preview, link: .preview)
         .environment(\.dynamicTypeSize, .accessibility5)
 }

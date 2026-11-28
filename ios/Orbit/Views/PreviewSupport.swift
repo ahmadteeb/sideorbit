@@ -51,9 +51,29 @@ private struct PreviewVault: AppleVault {
 extension PairingModel {
     static var preview: PairingModel { PairingModel(store: PreviewStore()) }
 
+    /// A model that shows a saved file.
+    static var previewWithFile: PairingModel {
+        let model = PairingModel(store: PreviewStore())
+        let plist: [String: Any] = ["private_key": Data([1]), "public_key": Data([2]), "identifier": "preview-pairing-id"]
+        model.importFile((try? PropertyListSerialization.data(fromPropertyList: plist, format: .xml, options: 0)) ?? Data())
+        return model
+    }
+
     private struct PreviewStore: PairingStore {
         func load() -> Data? { nil }
         func save(_ data: Data) throws {}
         func clear() {}
+    }
+}
+
+extension DeviceLinkModel {
+    static var preview: DeviceLinkModel { DeviceLinkModel(link: PreviewLink()) }
+
+    static func preview(_ state: LinkState) -> DeviceLinkModel { DeviceLinkModel(link: PreviewLink(), startingAt: state) }
+
+    private struct PreviewLink: DeviceLink {
+        func start(pairingFile: Data) async throws -> LinkProblem? { nil }
+        func readiness() async -> LinkProblem? { nil }
+        func stop() async {}
     }
 }

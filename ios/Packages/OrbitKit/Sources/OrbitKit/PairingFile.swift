@@ -115,6 +115,9 @@ public final class PairingModel: ObservableObject {
         info = store.load().flatMap { try? PairingFileCheck.validate($0) }
     }
 
+    /// The stored file, for the connection to read. Never log or show it.
+    public var fileData: Data? { info == nil ? nil : store.load() }
+
     /// Replaces any earlier file only if the new one is valid.
     public func importFile(_ data: Data) {
         errorMessage = nil

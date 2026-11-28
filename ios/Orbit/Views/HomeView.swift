@@ -6,6 +6,7 @@ struct HomeView: View {
     @ObservedObject var device: DeviceModel
     @ObservedObject var connection: ConnectionModel
     @ObservedObject var pairing: PairingModel
+    @ObservedObject var link: DeviceLinkModel
     let server: URL?
     var expiry: Date? = ThisDevice.orbitExpiry()
 
@@ -34,11 +35,16 @@ struct HomeView: View {
         .navigationTitle("Home")
         .task { await refreshReminders() }
         .onAppear { connection.refresh() }
+        .task { await link.connect(pairingFile: pairing.fileData) }
+        .onChange(of: pairing.info) { _ in
+            Task { await link.connect(pairingFile: pairing.fileData) }
+        }
         // Notifications may have been allowed in Settings meanwhile.
         .onChange(of: scenePhase) { phase in
             if phase == .active {
                 connection.refresh()
                 vpnAppMissing = false
+                Task { await link.connect(pairingFile: pairing.fileData) }
                 Task { await refreshReminders() }
             }
         }
@@ -152,12 +158,51 @@ struct HomeView: View {
                 }
                 .buttonStyle(OrbitSecondaryStyle())
             }
+            if pairing.info != nil { thisIPhone }
         }
         .orbitCard()
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Connection")
+        .onChange(of: link.state) { state in
+            switch state {
+            case .ready: announce("Connected to this iPhone")
+            case .problem(let problem): announce("\(problem.message) \(problem.fix)")
+            case .idle, .connecting: break
+            }
+        }
         .onChange(of: vpnAppMissing) { missing in
             if missing { announce("LocalDevVPN isn't installed. Install it from the App Store.") }
+        }
+    }
+
+    @ViewBuilder
+    private var thisIPhone: some View {
+        switch link.state {
+        case .idle, .connecting:
+            ProgressView("Connecting to this iPhone…")
+        case .ready:
+            Label("Connected to this iPhone", systemImage: "checkmark.circle.fill")
+                .foregroundStyle(OrbitColor.primary)
+        case .problem(let problem):
+            VStack(alignment: .leading, spacing: OrbitSpace.s) {
+                Label(problem.message, systemImage: "exclamationmark.triangle.fill")
+                    .foregroundStyle(OrbitColor.warning)
+                Text(problem.fix).foregroundStyle(OrbitColor.textMuted)
+            }
+            .accessibilityElement(children: .combine)
+            if problem.kind != .noPairingFile {
+                Button("Try again") { Task { await link.connect(pairingFile: pairing.fileData) } }
+                    .buttonStyle(OrbitSecondaryStyle())
+            }
+            if let detail = problem.detail {
+                DisclosureGroup("Details") {
+                    Text(detail).font(.footnote.monospaced()).foregroundStyle(OrbitColor.textMuted)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .frame(minHeight: 44)
+                .foregroundStyle(OrbitColor.text)
+            }
         }
     }
 
@@ -198,21 +243,49 @@ struct HomeView: View {
 
 #Preview("Fresh, dark") {
     NavigationStack {
-        HomeView(device: .preview, connection: ConnectionModel(interfaces: { [] }), pairing: .preview, server: nil, expiry: Date().addingTimeInterval(5 * 86400))
+        HomeView(device: .preview, connection: ConnectionModel(interfaces: { [] }), pairing: .preview, link: .preview, server: nil, expiry: Date().addingTimeInterval(5 * 86400))
     }
     .preferredColorScheme(.dark)
 }
 
 #Preview("Connected, light") {
     NavigationStack {
-        HomeView(device: .preview, connection: ConnectionModel(interfaces: { [NetworkInterface(name: "utun4", isUp: true, ipv4: "10.7.0.1")] }), pairing: .preview, server: nil, expiry: Date().addingTimeInterval(5 * 86400))
+        HomeView(device: .preview, connection: ConnectionModel(interfaces: { [NetworkInterface(name: "utun4", isUp: true, ipv4: "10.7.0.1")] }), pairing: .preview, link: .preview, server: nil, expiry: Date().addingTimeInterval(5 * 86400))
     }
     .preferredColorScheme(.light)
 }
 
 #Preview("Expiring, VPN off, largest text") {
     NavigationStack {
-        HomeView(device: .preview, connection: ConnectionModel(interfaces: { [] }), pairing: .preview, server: nil, expiry: Date().addingTimeInterval(20 * 3600))
+        HomeView(device: .preview, connection: ConnectionModel(interfaces: { [] }), pairing: .preview, link: .preview, server: nil, expiry: Date().addingTimeInterval(20 * 3600))
     }
     .environment(\.dynamicTypeSize, .accessibility5)
+}
+
+#Preview("Connection problem, largest text") {
+    NavigationStack {
+        HomeView(
+            device: .preview, connection: ConnectionModel(interfaces: { [] }), pairing: .previewWithFile,
+            link: .preview(.problem(LinkProblem(.vpnOff, detail: "NoVPN: No utun interface detected")))  , server: nil,
+            expiry: Date().addingTimeInterval(5 * 86400))
+    }
+    .environment(\.dynamicTypeSize, .accessibility5)
+}
+
+#Preview("Connecting, light") {
+    NavigationStack {
+        HomeView(
+            device: .preview, connection: ConnectionModel(interfaces: { [] }), pairing: .previewWithFile,
+            link: .preview(.connecting), server: nil, expiry: Date().addingTimeInterval(5 * 86400))
+    }
+    .preferredColorScheme(.light)
+}
+
+#Preview("Connected, dark") {
+    NavigationStack {
+        HomeView(
+            device: .preview, connection: ConnectionModel(interfaces: { [NetworkInterface(name: "utun4", isUp: true, ipv4: "10.7.0.1")] }),
+            pairing: .previewWithFile, link: .preview(.ready), server: nil, expiry: Date().addingTimeInterval(5 * 86400))
+    }
+    .preferredColorScheme(.dark)
 }
