@@ -115,13 +115,25 @@ private struct PreviewInstaller: AppInstaller {
 }
 
 private struct PreviewApps: InstalledAppStore {
-    func load() -> [InstalledApp] { [] }
+    var apps: [InstalledApp] = []
+    func load() -> [InstalledApp] { apps }
     func save(_ apps: [InstalledApp]) throws {}
 }
 
 extension InstallModel {
-    static func preview(_ state: State) -> InstallModel {
-        InstallModel(installer: PreviewInstaller(), store: PreviewApps(), linkState: { .ready }, startingAt: state)
+    static func preview(_ state: State, apps: [InstalledApp] = []) -> InstallModel {
+        InstallModel(installer: PreviewInstaller(), store: PreviewApps(apps: apps), linkState: { .ready }, startingAt: state)
+    }
+
+    /// Three apps in different states, for the Home previews.
+    static var previewWithApps: InstallModel {
+        func app(_ name: String, daysLeft: Double) -> InstalledApp {
+            InstalledApp(
+                bundleID: name, installedBundleID: name + ".TEAM", name: name, version: "1.2.3",
+                downloadURL: URL(string: "https://example.com/\(name).ipa")!, installedAt: Date(),
+                expires: Date().addingTimeInterval(daysLeft * 86400))
+        }
+        return .preview(.idle, apps: [app("Fresh", daysLeft: 5), app("Soon", daysLeft: 1), app("Gone", daysLeft: -1)])
     }
 }
 

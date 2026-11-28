@@ -69,6 +69,43 @@ final class InstallModelTests: XCTestCase {
         XCTAssertTrue(store.apps.isEmpty)
     }
 
+    func testRemovingForgetsTheAppOnlyAfterThePhoneRemovedIt() async {
+        let store = MemoryApps()
+        let installer = FakeInstaller()
+        let model = InstallModel(installer: installer, store: store, linkState: { .ready })
+        await model.install(sample)
+        let app = model.installed[0]
+        XCTAssertEqual(model.slotsUsed, 1)
+        let problem = await model.remove(app)
+        XCTAssertNil(problem)
+        XCTAssertTrue(model.installed.isEmpty)
+        XCTAssertTrue(store.apps.isEmpty)
+    }
+
+    func testAFailedRemoveKeepsTheRecord() async {
+        final class Failing: AppInstaller, @unchecked Sendable {
+            func install(_ app: AltSource.App, step: @escaping @Sendable (InstallStep) -> Void) async throws -> InstalledApp { throw InstallFailure.downloadFailed }
+            func remove(_ app: InstalledApp) async throws { throw InstallFailure.other("nope") }
+        }
+        let store = MemoryApps()
+        let app = InstalledApp(bundleID: "a", installedBundleID: "a.T", name: "A", version: nil, downloadURL: sample.downloadURL, installedAt: Date(), expires: Date())
+        store.apps = [app]
+        let model = InstallModel(installer: Failing(), store: store, linkState: { .ready })
+        let problem = await model.remove(app)
+        XCTAssertEqual(problem, "nope")
+        XCTAssertEqual(model.installed, [app])
+    }
+
+    func testRemovingNeedsTheDeviceToo() async {
+        let store = MemoryApps()
+        let app = InstalledApp(bundleID: "a", installedBundleID: "a.T", name: "A", version: nil, downloadURL: sample.downloadURL, installedAt: Date(), expires: Date())
+        store.apps = [app]
+        let model = InstallModel(installer: FakeInstaller(), store: store, linkState: { .problem(LinkProblem(.vpnOff)) })
+        let problem = await model.remove(app)
+        XCTAssertNotNil(problem)
+        XCTAssertEqual(model.installed, [app])
+    }
+
     func testAnUnreadableRecordFileIsKeptNotOverwritten() throws {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".json")
         let kept = url.appendingPathExtension("unreadable")

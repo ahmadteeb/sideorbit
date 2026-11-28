@@ -151,6 +151,29 @@ public final class InstallModel: ObservableObject {
         installed.first { $0.bundleID == bundleID }
     }
 
+    /// A free Apple ID keeps at most this many apps signed at once.
+    public static let freeSlots = 3
+
+    public var slotsUsed: Int { installed.count }
+
+    /// Removes the app from this iPhone and from the list. If the phone can't be
+    /// reached the record stays, so the app isn't forgotten while still installed.
+    public func remove(_ app: InstalledApp) async -> String? {
+        switch linkState() {
+        case .ready: break
+        case .problem(let problem): return InstallFailure.deviceNotReady(problem).errorDescription
+        case .idle, .connecting: return "Orbit is still connecting to this iPhone. Wait a moment and try again."
+        }
+        do {
+            try await installer.remove(app)
+        } catch {
+            return (error as? LocalizedError)?.errorDescription ?? "Orbit couldn't remove \(app.name). Try again."
+        }
+        installed.removeAll { $0.installedBundleID == app.installedBundleID }
+        try? store.save(installed)
+        return nil
+    }
+
     public func reset() {
         if !busy { state = .idle }
     }
