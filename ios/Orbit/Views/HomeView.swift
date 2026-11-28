@@ -4,6 +4,8 @@ import UserNotifications
 
 struct HomeView: View {
     @ObservedObject var device: DeviceModel
+    @ObservedObject var connection: ConnectionModel
+    @ObservedObject var pairing: PairingModel
     let server: URL?
     var expiry: Date? = ThisDevice.orbitExpiry()
 
@@ -11,11 +13,13 @@ struct HomeView: View {
     @Environment(\.scenePhase) private var scenePhase
     @State private var reminders = Reminders.wanted
     @State private var blocked = false
+    @State private var vpnAppMissing = false
 
     var body: some View {
         ScrollView {
             VStack(spacing: OrbitSpace.xl) {
                 orbit
+                connectionStrip
                 listing
                 Text("Installing and refreshing other apps isn't built yet.")
                     .font(.callout)
@@ -29,9 +33,12 @@ struct HomeView: View {
         .background(OrbitColor.bg.ignoresSafeArea())
         .navigationTitle("Home")
         .task { await refreshReminders() }
+        .onAppear { connection.refresh() }
         // Notifications may have been allowed in Settings meanwhile.
         .onChange(of: scenePhase) { phase in
             if phase == .active {
+                connection.refresh()
+                vpnAppMissing = false
                 Task { await refreshReminders() }
             }
         }
@@ -113,6 +120,47 @@ struct HomeView: View {
         }
     }
 
+    /// What Orbit needs to reach this iPhone: the VPN and a pairing file.
+    private var connectionStrip: some View {
+        VStack(alignment: .leading, spacing: OrbitSpace.m) {
+            if connection.vpnOn {
+                Label("VPN is on", systemImage: "checkmark.circle.fill")
+                    .foregroundStyle(OrbitColor.primary)
+            } else {
+                Label("VPN is off", systemImage: "exclamationmark.triangle.fill")
+                    .foregroundStyle(OrbitColor.warning)
+                Text("Orbit needs LocalDevVPN (a free VPN app) on to reach this iPhone and refresh your apps.")
+                    .foregroundStyle(OrbitColor.textMuted)
+                Button("Turn on LocalDevVPN") {
+                    openURL(VPNProbe.enableURL) { accepted in vpnAppMissing = !accepted }
+                }
+                .buttonStyle(OrbitSecondaryStyle())
+                if vpnAppMissing {
+                    ErrorLabel(message: "LocalDevVPN isn't installed. Install it from the App Store, then tap Turn on LocalDevVPN again.")
+                }
+            }
+            if pairing.info != nil {
+                Label("Pairing file saved", systemImage: "checkmark.circle.fill")
+                    .foregroundStyle(OrbitColor.primary)
+            } else {
+                Label("No pairing file", systemImage: "exclamationmark.triangle.fill")
+                    .foregroundStyle(OrbitColor.warning)
+                NavigationLink {
+                    PairingView(model: pairing)
+                } label: {
+                    Text("Import a pairing file").frame(maxWidth: .infinity)
+                }
+                .buttonStyle(OrbitSecondaryStyle())
+            }
+        }
+        .orbitCard()
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Connection")
+        .onChange(of: vpnAppMissing) { missing in
+            if missing { announce("LocalDevVPN isn't installed. Install it from the App Store.") }
+        }
+    }
+
     private var listing: some View {
         VStack(alignment: .leading, spacing: OrbitSpace.m) {
             switch device.state {
@@ -150,14 +198,21 @@ struct HomeView: View {
 
 #Preview("Fresh, dark") {
     NavigationStack {
-        HomeView(device: .preview, server: nil, expiry: Date().addingTimeInterval(5 * 86400))
+        HomeView(device: .preview, connection: ConnectionModel(interfaces: { [] }), pairing: .preview, server: nil, expiry: Date().addingTimeInterval(5 * 86400))
     }
     .preferredColorScheme(.dark)
 }
 
-#Preview("Expiring, largest text") {
+#Preview("Connected, light") {
     NavigationStack {
-        HomeView(device: .preview, server: nil, expiry: Date().addingTimeInterval(20 * 3600))
+        HomeView(device: .preview, connection: ConnectionModel(interfaces: { [NetworkInterface(name: "utun4", isUp: true, ipv4: "10.7.0.1")] }), pairing: .preview, server: nil, expiry: Date().addingTimeInterval(5 * 86400))
+    }
+    .preferredColorScheme(.light)
+}
+
+#Preview("Expiring, VPN off, largest text") {
+    NavigationStack {
+        HomeView(device: .preview, connection: ConnectionModel(interfaces: { [] }), pairing: .preview, server: nil, expiry: Date().addingTimeInterval(20 * 3600))
     }
     .environment(\.dynamicTypeSize, .accessibility5)
 }

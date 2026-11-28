@@ -7,6 +7,7 @@ struct MainTabView: View {
     @ObservedObject var device: DeviceModel
     @ObservedObject var apple: AppleSignInModel
     @ObservedObject var pairing: PairingModel
+    @StateObject private var connection = ConnectionModel()
     @StateObject private var browse: BrowseModel
     @Environment(\.scenePhase) private var scenePhase
 
@@ -22,7 +23,7 @@ struct MainTabView: View {
     var body: some View {
         TabView {
             NavigationStack {
-                HomeView(device: device, server: ServerAddress.parse(model.serverText))
+                HomeView(device: device, connection: connection, pairing: pairing, server: ServerAddress.parse(model.serverText))
             }
             .tabItem { Label("Home", systemImage: "house").environment(\.symbolVariants, .none) }
 
