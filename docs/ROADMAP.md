@@ -44,7 +44,7 @@ Each phase is one PR (or a few sub-PRs) with a slash command in `.claude/command
 - [ ] Resolve **P01** first (SideStore library choice); record in DECISIONS.md. *Decided (D40); SideSign pinned (D42). minimuxer arrives in 3c, vendored*
 - [x] Xcode project via **XcodeGen** (`ios/project.yml`) so it builds on CI without a Mac; SPM deps
 - [x] Orbit login (`ASWebAuthenticationSession`), Keychain token storage. *Not yet tried on a device*
-- [ ] Apple ID sign-in (anisette via the gateway, 2FA), Keychain storage, certificate management (create/reuse/revoke with a confirmation). *Done: sign-in, 2FA, Keychain, sign-out; not yet tried on a device. Not done: certificates*
+- [ ] Apple ID sign-in (anisette via the gateway, 2FA), Keychain storage, certificate management (create/reuse/revoke with a confirmation). *Done: sign-in, 2FA, Keychain, sign-out, certificate create/list/revoke; none tried on a device*
 - [ ] Pairing file import/detect; VPN reachability check; **re-pair flow** (detect invalid → notify → guide)
 - [ ] App sources (AltStore source JSON), app detail, install, refresh, remove; App ID usage tracker (10/week). *Done: sources, app detail, add and remove a source. Waiting on P01: install, refresh, remove an app, App ID tracker*
 - [ ] Refresh engine: BGAppRefreshTask + App Intent "Refresh Apps"; local notifications (T-48/24/6h + on failure). *Done: reminders for Orbit's own expiry. The rest needs P01*
