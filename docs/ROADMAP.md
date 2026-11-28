@@ -46,7 +46,7 @@ Each phase is one PR (or a few sub-PRs) with a slash command in `.claude/command
 - [x] Orbit login (`ASWebAuthenticationSession`), Keychain token storage. *Not yet tried on a device*
 - [ ] Apple ID sign-in (anisette via the gateway, 2FA), Keychain storage, certificate management (create/reuse/revoke with a confirmation). *Done: sign-in, 2FA, Keychain, sign-out, certificate create/list/revoke; none tried on a device*
 - [ ] Pairing file import/detect; VPN reachability check; **re-pair flow** (detect invalid → notify → guide). *Done: import, validation, Keychain storage, remove (P11: after first unlock). VPN check (any IPv4 tunnel) and Home connection strip. Device connection through minimuxer written (not run on a device; D45). Not done: auto-detect from Orbit Setup, re-pair flow*
-- [ ] App sources (AltStore source JSON), app detail, install, refresh, remove; App ID usage tracker (10/week). *Done: sources, app detail, add and remove a source. Waiting on P01: install, refresh, remove an app, App ID tracker*
+- [ ] App sources (AltStore source JSON), app detail, install, refresh, remove; App ID usage tracker (10/week). *Done: sources, app detail, add and remove a source, install (download, sign on the phone, install; not run on a device). Not done: My apps list, remove an app, App ID tracker, refresh*
 - [ ] Refresh engine: BGAppRefreshTask + App Intent "Refresh Apps"; local notifications (T-48/24/6h + on failure). *Done: reminders for Orbit's own expiry. The rest needs P01*
 - [ ] Status reporting to the server (`POST /api/devices/:id/report`). *Done: registration and check-in. App inventory and events need P01*
 - [ ] UI per `design-system/orbit/pages/ios.md`; Dynamic Type AX5; VoiceOver labels
