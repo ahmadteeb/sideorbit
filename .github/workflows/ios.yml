@@ -32,7 +32,7 @@ jobs:
       - run: xcodegen generate
         working-directory: ios
       - name: Resolve packages
-        run: xcodebuild -project ios/Orbit.xcodeproj -resolvePackageDependencies -derivedDataPath ios/build
+        run: xcodebuild -project ios/Orbit.xcodeproj -scheme Orbit -resolvePackageDependencies -derivedDataPath ios/build
       - name: Show resolved pins
         run: cat ios/Orbit.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved
       - name: Build (unsigned)
