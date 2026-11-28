@@ -6,18 +6,19 @@ struct PairingView: View {
     @ObservedObject var model: PairingModel
     @State private var importing = false
     @State private var confirmingRemove = false
+    @State private var confirmingReplace = false
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: OrbitSpace.xl) {
-                Text("The pairing file lets Orbit talk to this iPhone as a trusted computer, so it can install and refresh apps. It stays in the Keychain on this iPhone and is never sent to Orbit servers.")
+                Text("The pairing file lets Orbit talk to this iPhone as a trusted computer, so it can install and refresh apps. It stays in the Keychain on this iPhone and is never sent to Orbit servers. Delete the original from Files once it is imported.")
                     .foregroundStyle(OrbitColor.textMuted)
                 if let message = model.errorMessage {
                     ErrorLabel(message: message)
                 }
                 if let info = model.info {
                     VStack(alignment: .leading, spacing: OrbitSpace.m) {
-                        Label("Pairing file saved", systemImage: "checkmark.circle")
+                        Label("Pairing file saved", systemImage: "checkmark.circle.fill")
                             .font(.title2.weight(.semibold))
                             .foregroundStyle(OrbitColor.text)
                         LabeledContent(info.kind == .lockdown ? "Device ID" : "Pairing ID") {
@@ -25,11 +26,10 @@ struct PairingView: View {
                         }
                     }
                     .orbitCard()
-                    Button("Replace pairing file") { importing = true }
+                    Button("Replace pairing file") { confirmingReplace = true }
                         .buttonStyle(OrbitSecondaryStyle())
                     Button("Remove pairing file", role: .destructive) { confirmingRemove = true }
-                        .buttonStyle(OrbitSecondaryStyle())
-                        .foregroundStyle(OrbitColor.danger)
+                        .buttonStyle(OrbitDestructiveStyle())
                 } else {
                     EmptyStateView(
                         symbol: "doc.badge.plus", title: "No pairing file",
@@ -53,11 +53,18 @@ struct PairingView: View {
             read(result)
         }
         .confirmationDialog(
-            "Remove the pairing file?", isPresented: $confirmingRemove, titleVisibility: .visible
+            "Remove the pairing file \(model.info?.shortIdentifier ?? "")?", isPresented: $confirmingRemove, titleVisibility: .visible
         ) {
             Button("Remove pairing file", role: .destructive) { model.remove() }
         } message: {
             Text("Orbit can't install or refresh apps until you import one again. Installed apps stay.")
+        }
+        .confirmationDialog(
+            "Replace the pairing file \(model.info?.shortIdentifier ?? "")?", isPresented: $confirmingReplace, titleVisibility: .visible
+        ) {
+            Button("Choose a new file") { importing = true }
+        } message: {
+            Text("The current file is kept if the new one isn't a valid pairing file.")
         }
     }
 
@@ -68,11 +75,7 @@ struct PairingView: View {
         }
         let scoped = url.startAccessingSecurityScopedResource()
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-        if let data = try? Data(contentsOf: url) {
-            model.importFile(data)
-        } else {
-            model.failedToOpen()
-        }
+        model.importFile(at: url)
     }
 }
 

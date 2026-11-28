@@ -41,6 +41,28 @@ struct OrbitSecondaryStyle: ButtonStyle {
     }
 }
 
+/// A secondary action that removes something. The label still says what it does;
+/// the red is not the only signal.
+struct OrbitDestructiveStyle: ButtonStyle {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.isEnabled) private var isEnabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.headline)
+            .multilineTextAlignment(.center)
+            .foregroundStyle(OrbitColor.danger)
+            .padding(.horizontal, OrbitSpace.l)
+            .padding(.vertical, OrbitSpace.m)
+            .frame(maxWidth: .infinity, minHeight: 44)
+            .background(OrbitColor.surface, in: RoundedRectangle(cornerRadius: OrbitRadius.md))
+            .overlay(RoundedRectangle(cornerRadius: OrbitRadius.md).strokeBorder(OrbitColor.danger))
+            .opacity(isEnabled ? (configuration.isPressed ? 0.7 : 1) : 0.5)
+            .scaleEffect(configuration.isPressed && !reduceMotion ? 0.97 : 1)
+            .animation(OrbitMotion.instant, value: configuration.isPressed)
+    }
+}
+
 /// Every list has one of these when empty: a symbol, a sentence and an action.
 struct EmptyStateView<Action: View>: View {
     let symbol: String

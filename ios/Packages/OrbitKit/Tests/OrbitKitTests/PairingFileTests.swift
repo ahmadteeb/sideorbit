@@ -41,6 +41,27 @@ final class PairingFileCheckTests: XCTestCase {
         XCTAssertThrowsError(try PairingFileCheck.validate(plist(["identifier": "abc"]))) { XCTAssertEqual($0 as? PairingFileError, .missingKeys) }
     }
 
+    func testRightKeysWithTheWrongValueTypesAreRefused() {
+        var junk = lockdown
+        junk["EscrowBag"] = "not data"
+        XCTAssertThrowsError(try PairingFileCheck.validate(plist(junk))) { XCTAssertEqual($0 as? PairingFileError, .missingKeys) }
+        junk = lockdown
+        junk["UDID"] = Data([1])
+        XCTAssertThrowsError(try PairingFileCheck.validate(plist(junk)))
+    }
+
+    func testAPickedFileIsReadOnlyUpToTheCap() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let big = folder.appendingPathComponent("big.plist")
+        try Data(count: PairingFileCheck.maxBytes + 10).write(to: big)
+        XCTAssertThrowsError(try PairingFileCheck.read(big)) { XCTAssertEqual($0 as? PairingFileError, .tooLarge) }
+        let exact = folder.appendingPathComponent("exact.plist")
+        try Data(count: PairingFileCheck.maxBytes).write(to: exact)
+        XCTAssertEqual(try PairingFileCheck.read(exact).count, PairingFileCheck.maxBytes)
+    }
+
     func testOtherFilesAreRefused() {
         XCTAssertThrowsError(try PairingFileCheck.validate(Data("not a plist".utf8))) { XCTAssertEqual($0 as? PairingFileError, .unreadable) }
         XCTAssertThrowsError(try PairingFileCheck.validate(plist(["hello": "world"]))) { XCTAssertEqual($0 as? PairingFileError, .unreadable) }

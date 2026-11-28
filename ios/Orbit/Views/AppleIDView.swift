@@ -157,8 +157,7 @@ struct AppleIDView: View {
             }
             .buttonStyle(OrbitSecondaryStyle())
             Button("Sign out of Apple ID", role: .destructive) { confirmingSignOut = true }
-                .buttonStyle(OrbitSecondaryStyle())
-                .foregroundStyle(OrbitColor.danger)
+                .buttonStyle(OrbitDestructiveStyle())
         }
         .confirmationDialog(
             "Sign out of \(account.maskedAppleID)?", isPresented: $confirmingSignOut, titleVisibility: .visible

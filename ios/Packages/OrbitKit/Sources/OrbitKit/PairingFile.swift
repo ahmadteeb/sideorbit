@@ -44,6 +44,21 @@ public enum PairingFileCheck {
     ]
     private static let remoteKeys = ["private_key", "public_key", "identifier"]
 
+    private static let textKeys: Set<String> = ["WiFiMACAddress", "SystemBUID", "HostID", "UDID", "identifier"]
+
+    private static func hasRightType(_ value: Any?, key: String) -> Bool {
+        textKeys.contains(key) ? value is String : value is Data
+    }
+
+    /// Reads a picked file without loading more than the cap into memory.
+    public static func read(_ url: URL) throws -> Data {
+        let handle = try FileHandle(forReadingFrom: url)
+        defer { try? handle.close() }
+        let data = try handle.read(upToCount: maxBytes + 1) ?? Data()
+        guard data.count <= maxBytes else { throw PairingFileError.tooLarge }
+        return data
+    }
+
     /// Accepts either format SideStore uses (`ALTPairingFile.mobiledevicepairing`,
     /// `PairingFile_Lockdown.plist`, `PairingFile_RemoteRP.plist`).
     public static func validate(_ data: Data) throws -> PairingInfo {
@@ -51,12 +66,15 @@ public enum PairingFileCheck {
         guard let plist = (try? PropertyListSerialization.propertyList(from: data, format: nil)) as? [String: Any]
         else { throw PairingFileError.unreadable }
         if plist["UDID"] != nil || plist["HostID"] != nil {
-            guard lockdownKeys.allSatisfy({ plist[$0] != nil }), let udid = plist["UDID"] as? String, !udid.isEmpty
+            // Right keys with junk values would replace a working file and fail later.
+            guard lockdownKeys.allSatisfy({ hasRightType(plist[$0], key: $0) }),
+                  let udid = plist["UDID"] as? String, !udid.isEmpty
             else { throw PairingFileError.missingKeys }
             return PairingInfo(kind: .lockdown, identifier: udid)
         }
         if plist["private_key"] != nil || plist["identifier"] != nil {
-            guard remoteKeys.allSatisfy({ plist[$0] != nil }), let id = plist["identifier"] as? String, !id.isEmpty
+            guard remoteKeys.allSatisfy({ hasRightType(plist[$0], key: $0) }),
+                  let id = plist["identifier"] as? String, !id.isEmpty
             else { throw PairingFileError.missingKeys }
             return PairingInfo(kind: .remotePairing, identifier: id)
         }
@@ -107,6 +125,18 @@ public final class PairingModel: ObservableObject {
         } catch {
             errorMessage = (error as? LocalizedError)?.errorDescription ?? "Orbit couldn't save that file. Try again."
             errorCount += 1
+        }
+    }
+
+    /// Reads and imports a picked file.
+    public func importFile(at url: URL) {
+        do {
+            importFile(try PairingFileCheck.read(url))
+        } catch let error as PairingFileError {
+            errorMessage = error.errorDescription
+            errorCount += 1
+        } catch {
+            failedToOpen()
         }
     }
 
