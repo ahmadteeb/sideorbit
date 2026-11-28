@@ -21,6 +21,10 @@ struct SideSignCertificates: CertificateService {
     }
 
     func create() async throws -> SigningCertificate {
+        try await Self.gate.run { try await createUnlocked() }
+    }
+
+    private func createUnlocked() async throws -> SigningCertificate {
         let (portal, auth, team) = try await AppleContext.load()
         let keys: KeyStore
         do {
@@ -60,14 +64,40 @@ struct SideSignCertificates: CertificateService {
 
     /// Orbit's key, made fresh if there is none or Apple no longer has its certificate.
     func ensureKey() async throws -> KeyStore {
-        let (portal, auth, team) = try await AppleContext.load()
-        if let keys = AppleContext.keyStore() {
-            let at = try await portal.fetchCertificates(for: team, session: auth.session)
-            if at.contains(where: { $0.serialNumberHex == keys.certificate.serialNumberHex }) { return keys }
-            forgetStoredKey()
+        try await Self.gate.run {
+            let (portal, auth, team) = try await AppleContext.load()
+            if let keys = AppleContext.keyStore() {
+                let at = try await portal.fetchCertificates(for: team, session: auth.session)
+                if at.contains(where: { $0.serialNumberHex == keys.certificate.serialNumberHex }) { return keys }
+                forgetStoredKey()
+            }
+            _ = try await createUnlocked()
+            guard let made = AppleContext.keyStore() else { throw SigningCertificateError.notSignedIn }
+            return made
         }
-        _ = try await create()
-        guard let made = AppleContext.keyStore() else { throw SigningCertificateError.notSignedIn }
-        return made
+    }
+
+    /// One certificate operation at a time, so two screens can't make two certificates.
+    private static let gate = AsyncGate()
+}
+
+/// Runs one async job at a time, in order.
+actor AsyncGate {
+    private var busy = false
+    private var waiting: [CheckedContinuation<Void, Never>] = []
+
+    func run<T: Sendable>(_ job: @Sendable () async throws -> T) async throws -> T {
+        if busy {
+            await withCheckedContinuation { waiting.append($0) }
+        }
+        busy = true
+        defer {
+            if waiting.isEmpty {
+                busy = false
+            } else {
+                waiting.removeFirst().resume()
+            }
+        }
+        return try await job()
     }
 }

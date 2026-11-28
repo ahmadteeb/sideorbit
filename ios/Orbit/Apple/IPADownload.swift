@@ -8,23 +8,28 @@ enum IPADownload {
 
     static func fetch(_ url: URL, into folder: URL) async throws -> URL {
         guard url.scheme?.lowercased() == "https" else { throw InstallFailure.downloadFailed }
-        let job = Job(limit: limitBytes)
-        let session = URLSession(configuration: .ephemeral, delegate: job, delegateQueue: nil)
-        defer { session.finishTasksAndInvalidate() }
-        let location = try await job.run(session.downloadTask(with: url))
         let target = folder.appendingPathComponent("app.ipa")
-        try FileManager.default.moveItem(at: location, to: target)
-        return target
+        let job = Job(limit: limitBytes, target: target)
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.timeoutIntervalForRequest = 60
+        configuration.timeoutIntervalForResource = 600
+        let session = URLSession(configuration: configuration, delegate: job, delegateQueue: nil)
+        defer { session.finishTasksAndInvalidate() }
+        return try await job.run(session.downloadTask(with: url))
     }
 
     private final class Job: NSObject, URLSessionDownloadDelegate, @unchecked Sendable {
         private let limit: Int64
+        private let target: URL
         private let lock = NSLock()
         private var continuation: CheckedContinuation<URL, Error>?
         private var moved: URL?
         private var failure: Error?
 
-        init(limit: Int64) { self.limit = limit }
+        init(limit: Int64, target: URL) {
+            self.limit = limit
+            self.target = target
+        }
 
         func run(_ task: URLSessionDownloadTask) async throws -> URL {
             try await withTaskCancellationHandler {
@@ -54,11 +59,11 @@ enum IPADownload {
         }
 
         func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didFinishDownloadingTo location: URL) {
-            // The file is deleted when this returns, so keep it first.
-            let keep = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+            // The file is deleted when this returns, so move it into the install's own folder,
+            // which the installer removes however the install ends.
             do {
-                try FileManager.default.moveItem(at: location, to: keep)
-                lock.withLock { moved = keep }
+                try FileManager.default.moveItem(at: location, to: target)
+                lock.withLock { moved = target }
             } catch {
                 lock.withLock { failure = InstallFailure.downloadFailed }
             }

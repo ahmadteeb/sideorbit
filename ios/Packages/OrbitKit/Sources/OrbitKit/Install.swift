@@ -40,16 +40,19 @@ public struct FileInstalledAppStore: InstalledAppStore {
     private let url: URL
 
     public init(url: URL? = nil) {
-        self.url = url ?? (try? FileManager.default.url(
-            for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true
-        ).appendingPathComponent("installed-apps.json")) ?? URL(fileURLWithPath: "/dev/null")
+        self.url = url ?? ((try? FileManager.default.url(
+            for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true))
+            ?? FileManager.default.temporaryDirectory).appendingPathComponent("installed-apps.json")
     }
 
     public func load() -> [InstalledApp] {
         guard let data = try? Data(contentsOf: url) else { return [] }
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
-        return (try? decoder.decode([InstalledApp].self, from: data)) ?? []
+        if let apps = try? decoder.decode([InstalledApp].self, from: data) { return apps }
+        // Keep an unreadable file instead of letting the next save overwrite it.
+        try? FileManager.default.moveItem(at: url, to: url.appendingPathExtension("unreadable"))
+        return []
     }
 
     public func save(_ apps: [InstalledApp]) throws {
@@ -186,26 +189,59 @@ public final class InstallModel: ObservableObject {
     }
 }
 
+public struct IPAEntry: Sendable, Equatable {
+    public let name: String
+    public let size: Int64
+    public let isSymlink: Bool
+
+    public init(name: String, size: Int64, isSymlink: Bool = false) {
+        self.name = name
+        self.size = size
+        self.isSymlink = isSymlink
+    }
+}
+
 /// Checks an IPA's file list before anything is extracted. The archive comes from
 /// a third-party source, and the unzip code joins each name onto a folder, so a
-/// name like `../../x` would write outside it.
+/// name like `../../x`, or a symlink followed by a file under it, would write
+/// outside it. Sizes come from the archive's own headers, so they bound honest
+/// archives only.
 public enum IPAArchiveCheck {
     public static let maxUncompressedBytes: Int64 = 2 << 30
     public static let maxEntries = 50_000
 
-    public static func validate(_ entries: [(name: String, size: Int64)]) throws {
+    public static func validate(_ entries: [IPAEntry]) throws {
         guard !entries.isEmpty, entries.count <= maxEntries else { throw InstallFailure.notAnApp }
         var total: Int64 = 0
-        var hasApp = false
+        var seen = Set<String>()
+        var apps = Set<String>()
+        var hasInfoPlist = false
         for entry in entries {
             let name = entry.name
+            let parts = name.split(separator: "/", omittingEmptySubsequences: false)
             guard !name.isEmpty, !name.hasPrefix("/"), !name.contains("\\"), !name.contains("\0"),
-                  !name.split(separator: "/", omittingEmptySubsequences: false).contains("..")
+                  !parts.contains(".."), !entry.isSymlink, entry.size >= 0,
+                  // The device's file system ignores case, so "A" and "a" are one name.
+                  seen.insert(name.lowercased()).inserted
             else { throw InstallFailure.notAnApp }
-            total += max(entry.size, 0)
+            total += entry.size
             if total > maxUncompressedBytes { throw InstallFailure.tooBig }
-            if name.hasPrefix("Payload/"), name.contains(".app/") { hasApp = true }
+            if parts.count >= 3, parts[0] == "Payload", parts[1].lowercased().hasSuffix(".app") {
+                apps.insert(String(parts[1]).lowercased())
+                if parts.count == 3, parts[2] == "Info.plist" { hasInfoPlist = true }
+            }
         }
-        guard hasApp else { throw InstallFailure.notAnApp }
+        guard apps.count == 1, hasInfoPlist else { throw InstallFailure.notAnApp }
+    }
+}
+
+/// The app's own bundle ID must be what its source said, and never Orbit's.
+public enum BundleIDCheck {
+    public static func validate(inApp actual: String, listed: String, orbit: String) throws {
+        let own = orbit.lowercased()
+        let id = actual.lowercased()
+        guard actual == listed, !actual.isEmpty,
+              id != own, !id.hasPrefix(own + ".")
+        else { throw InstallFailure.notAnApp }
     }
 }

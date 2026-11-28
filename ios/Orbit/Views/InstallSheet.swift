@@ -39,6 +39,7 @@ struct InstallSheet: View {
         }
         .onChange(of: installs.state) { state in
             switch state {
+            case .working(let step) where step != .preparing: announce("\(step.title)")
             case .done: UINotificationFeedbackGenerator().notificationOccurred(.success); announce("\(app.name) is installed")
             case .failed(let message): UINotificationFeedbackGenerator().notificationOccurred(.error); announce(message)
             case .idle, .working: break
@@ -64,11 +65,11 @@ struct InstallSheet: View {
             ForEach(InstallStep.allCases, id: \.self) { step in
                 HStack(spacing: OrbitSpace.m) {
                     if let current, step.rawValue < current.rawValue {
-                        Image(systemName: "checkmark.circle.fill").foregroundStyle(OrbitColor.primary)
+                        Image(systemName: "checkmark.circle.fill").foregroundStyle(OrbitColor.primary).accessibilityHidden(true)
                     } else if step == current {
-                        ProgressView()
+                        ProgressView().accessibilityHidden(true)
                     } else {
-                        Image(systemName: "circle").foregroundStyle(OrbitColor.textMuted)
+                        Image(systemName: "circle").foregroundStyle(OrbitColor.textMuted).accessibilityHidden(true)
                     }
                     Text(step.title).foregroundStyle(step == current ? OrbitColor.text : OrbitColor.textMuted)
                 }
@@ -90,10 +91,10 @@ struct InstallSheet: View {
 
     private func done(_ installed: InstalledApp) -> some View {
         VStack(alignment: .leading, spacing: OrbitSpace.l) {
-            Label("Done", systemImage: "checkmark.circle.fill").foregroundStyle(OrbitColor.primary)
+            Label("Installed", systemImage: "checkmark.circle.fill").foregroundStyle(OrbitColor.primary)
             Text("Open it from your Home Screen. If it says the developer isn't trusted, trust it in Settings > General > VPN & Device Management. Orbit will refresh it before \(installed.expires.formatted(date: .abbreviated, time: .omitted)).")
                 .foregroundStyle(OrbitColor.textMuted)
-            Button("Done") { dismiss() }.buttonStyle(OrbitPrimaryStyle())
+            Button("Close") { dismiss() }.buttonStyle(OrbitPrimaryStyle())
         }
     }
 
@@ -127,6 +128,16 @@ extension InstallModel {
 private let previewApp = AltSource.App(
     bundleID: "com.example.app", name: "Example", developer: "Ada", summary: nil, version: "1.0", size: nil,
     minOSVersion: nil, downloadURL: URL(string: "https://example.com/app.ipa")!, entitlements: [], privacyKeys: [])
+
+#Preview("Signing, largest text") {
+    InstallSheet(installs: .preview(.working(.uploading)), app: previewApp)
+        .environment(\.dynamicTypeSize, .accessibility5)
+}
+
+#Preview("Failed, dark") {
+    InstallSheet(installs: .preview(.failed(InstallFailure.certificateLimit.errorDescription ?? "")), app: previewApp)
+        .preferredColorScheme(.dark)
+}
 
 #Preview("Signing, dark") {
     InstallSheet(installs: .preview(.working(.signing)), app: previewApp).preferredColorScheme(.dark)

@@ -254,6 +254,7 @@ struct AppDetailView: View {
     let app: AltSource.App
     @EnvironmentObject private var installs: InstallModel
     @State private var installing = false
+    @State private var confirmingReinstall = false
 
     var body: some View {
         List {
@@ -308,9 +309,16 @@ struct AppDetailView: View {
                     Label("Installed. Expires \(installed.expires.formatted(date: .abbreviated, time: .omitted)).", systemImage: "checkmark.circle.fill")
                         .foregroundStyle(OrbitColor.primary)
                 }
-                Button(installs.installedApp(bundleID: app.bundleID) == nil ? "Install" : "Install again") { installing = true }
-                    .buttonStyle(OrbitPrimaryStyle())
-                    .disabled(installs.busy)
+                Button(installs.installedApp(bundleID: app.bundleID) == nil ? "Install" : "Install again") {
+                    if installs.installedApp(bundleID: app.bundleID) == nil { installing = true } else { confirmingReinstall = true }
+                }
+                .buttonStyle(OrbitPrimaryStyle())
+                .disabled(installs.busy)
+                if installs.busy {
+                    Text("Another install is running. Wait for it to finish.")
+                        .font(.callout)
+                        .foregroundStyle(OrbitColor.textMuted)
+                }
                 Text("Orbit downloads it straight from \(app.downloadURL.host ?? "its source"), signs it on this iPhone with your Apple ID and installs it. Nothing about your Apple ID goes to Orbit's server.")
                     .font(.callout)
                     .foregroundStyle(OrbitColor.textMuted)
@@ -320,6 +328,11 @@ struct AppDetailView: View {
         .orbitList()
         .navigationTitle(app.name)
         .sheet(isPresented: $installing) { InstallSheet(installs: installs, app: app) }
+        .confirmationDialog("Install \(app.name) again?", isPresented: $confirmingReinstall, titleVisibility: .visible) {
+            Button("Install again") { installing = true }
+        } message: {
+            Text("The copy on this iPhone is replaced with a fresh download. Its data stays.")
+        }
     }
 
     @ViewBuilder

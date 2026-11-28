@@ -9,6 +9,8 @@ import UIKit
 /// the device (AGENTS.md rule 1). Never call `SideSignLogging.setLogging(true)`.
 struct SideSignInstaller: AppInstaller {
     private let certificates = SideSignCertificates()
+    private static let maxExtensions = 5
+    private static let maxSignedBytes: Int64 = 600 << 20
 
     func install(_ app: AltSource.App, step: @escaping @Sendable (InstallStep) -> Void) async throws -> InstalledApp {
         step(.preparing)
@@ -25,6 +27,12 @@ struct SideSignInstaller: AppInstaller {
             let ipa = try await IPADownload.fetch(app.downloadURL, into: work)
             try Self.checkArchive(ipa)
             let appURL = try FileManager.default.unzipAppBundle(at: ipa, to: work.appendingPathComponent("unpacked"))
+            guard let unpacked = AppBundle(fileURL: appURL) else { throw InstallFailure.notAnApp }
+            // Before any App ID is made: it must be the app the source listed, and never Orbit.
+            try BundleIDCheck.validate(inApp: unpacked.bundleIdentifier, listed: app.bundleID, orbit: Bundle.main.bundleIdentifier ?? "dev.orbitstore.Orbit")
+            guard unpacked.appExtensions.count <= Self.maxExtensions else {
+                throw InstallFailure.other("That app has too many extensions for a free Apple ID (more than \(Self.maxExtensions)). Nothing was installed.")
+            }
             let installedID = try Self.rename(appURL, team: team.identifier)
 
             guard let bundle = AppBundle(fileURL: appURL) else { throw InstallFailure.notAnApp }
@@ -44,6 +52,9 @@ struct SideSignInstaller: AppInstaller {
             step(.signing)
             try await AppBundleSigner(team: team, keyStore: keys).signApp(at: appURL, provisioningProfiles: profiles)
             let signed = try FileManager.default.zipAppBundle(at: appURL)
+            // The whole file goes to the device in memory, so bound it.
+            let size = (try? FileManager.default.attributesOfItem(atPath: signed.path)[.size] as? NSNumber)?.int64Value ?? 0
+            guard size <= Self.maxSignedBytes else { throw InstallFailure.tooBig }
             let bytes = try Data(contentsOf: signed, options: .mappedIfSafe)
 
             step(.uploading)
@@ -96,7 +107,10 @@ struct SideSignInstaller: AppInstaller {
     private static func checkArchive(_ ipa: URL) throws {
         let reader = try Archive.Reader.open(at: ipa)
         let entries = try reader.entries()
-        try IPAArchiveCheck.validate(entries.map { ($0.filename, $0.uncompressedSize) })
+        try IPAArchiveCheck.validate(entries.map {
+            // The top 16 bits of the attributes are the Unix mode; 0o120000 is a symlink.
+            IPAEntry(name: $0.filename, size: $0.uncompressedSize, isSymlink: (($0.externalAttributes >> 16) & 0o170000) == 0o120000)
+        })
     }
 
     /// A free Apple ID can't reuse the app's own IDs, so each gets the team ID
@@ -104,7 +118,7 @@ struct SideSignInstaller: AppInstaller {
     private static func rename(_ appURL: URL, team: String) throws -> String {
         guard let main = AppBundle(fileURL: appURL) else { throw InstallFailure.notAnApp }
         let oldMain = main.bundleIdentifier
-        func renamed(_ id: String) -> String { id.hasSuffix("." + team) ? id : id + "." + team }
+        func renamed(_ id: String) -> String { id + "." + team }
         for target in [main] + Array(main.appExtensions) {
             var plist = target.infoPlist
             plist["CFBundleIdentifier"] = renamed(target.bundleIdentifier)
