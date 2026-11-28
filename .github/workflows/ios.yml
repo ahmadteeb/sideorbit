@@ -31,6 +31,10 @@ jobs:
           echo "$RUNNER_TEMP/xcodegen/bin" >> "$GITHUB_PATH"
       - run: xcodegen generate
         working-directory: ios
+      - name: Resolve packages
+        run: xcodebuild -project ios/Orbit.xcodeproj -resolvePackageDependencies -derivedDataPath ios/build
+      - name: Show resolved pins
+        run: cat ios/Orbit.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved
       - name: Build (unsigned)
         env:
           VERSION: ${{ inputs.version }}

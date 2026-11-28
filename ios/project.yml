@@ -5,6 +5,14 @@ options:
 packages:
   OrbitKit:
     path: Packages/OrbitKit
+  # Pinned to exact commits (D40). Their own dependencies are branch-tracked, so
+  # ios/Package.resolved must stay committed and CI refuses to move it.
+  SideSign:
+    url: https://github.com/SideStore/SideSign
+    revision: 752d1ef602aa792a432ffa1e71646dc1ecf7363c
+  Minimuxer:
+    url: https://github.com/SideStore/minimuxer
+    revision: 12be70dc2627307a16bfd2dc7a009080d5bec909
 targets:
   Orbit:
     type: application
@@ -12,6 +20,10 @@ targets:
     sources: [Orbit]
     dependencies:
       - package: OrbitKit
+      - package: SideSign
+        product: SideSign
+      - package: Minimuxer
+        product: Minimuxer
     info:
       path: Orbit/Info.plist
       properties:
