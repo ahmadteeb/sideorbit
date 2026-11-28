@@ -129,7 +129,7 @@ struct HomeView: View {
             } else {
                 Label("VPN is off", systemImage: "exclamationmark.triangle.fill")
                     .foregroundStyle(OrbitColor.warning)
-                Text("Orbit needs LocalDevVPN on to reach this iPhone and refresh your apps.")
+                Text("Orbit needs LocalDevVPN (a free VPN app) on to reach this iPhone and refresh your apps.")
                     .foregroundStyle(OrbitColor.textMuted)
                 Button("Turn on LocalDevVPN") {
                     openURL(VPNProbe.enableURL) { accepted in vpnAppMissing = !accepted }
@@ -154,6 +154,11 @@ struct HomeView: View {
             }
         }
         .orbitCard()
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Connection")
+        .onChange(of: vpnAppMissing) { missing in
+            if missing { announce("LocalDevVPN isn't installed. Install it from the App Store.") }
+        }
     }
 
     private var listing: some View {
@@ -198,9 +203,16 @@ struct HomeView: View {
     .preferredColorScheme(.dark)
 }
 
-#Preview("Expiring, largest text") {
+#Preview("Connected, light") {
     NavigationStack {
-        HomeView(device: .preview, connection: ConnectionModel(interfaces: { [NetworkInterface(name: "utun4", isUp: true, ipv4: "10.7.0.1")] }), pairing: .preview, server: nil, expiry: Date().addingTimeInterval(20 * 3600))
+        HomeView(device: .preview, connection: ConnectionModel(interfaces: { [NetworkInterface(name: "utun4", isUp: true, ipv4: "10.7.0.1")] }), pairing: .preview, server: nil, expiry: Date().addingTimeInterval(5 * 86400))
+    }
+    .preferredColorScheme(.light)
+}
+
+#Preview("Expiring, VPN off, largest text") {
+    NavigationStack {
+        HomeView(device: .preview, connection: ConnectionModel(interfaces: { [] }), pairing: .preview, server: nil, expiry: Date().addingTimeInterval(20 * 3600))
     }
     .environment(\.dynamicTypeSize, .accessibility5)
 }
