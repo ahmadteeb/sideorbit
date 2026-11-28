@@ -44,6 +44,10 @@ struct SideSignAuthenticator: AppleAuthenticator {
     }
 
     func forget() {
+        // The certificate stays valid at Apple until it is revoked there.
+        for name in ["dev.cert.p12", "dev.cert.password", "dev.cert.serial"] {
+            KeychainItem(service: SideSignAuthenticator.service, account: name).clear()
+        }
         session.clear()
         adiBlob.clear()
         clientID.clear()
