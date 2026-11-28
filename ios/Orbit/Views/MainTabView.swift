@@ -6,13 +6,15 @@ struct MainTabView: View {
     @ObservedObject var model: SignInModel
     @ObservedObject var device: DeviceModel
     @ObservedObject var apple: AppleSignInModel
+    @ObservedObject var pairing: PairingModel
     @StateObject private var browse: BrowseModel
     @Environment(\.scenePhase) private var scenePhase
 
-    init(model: SignInModel, device: DeviceModel, apple: AppleSignInModel) {
+    init(model: SignInModel, device: DeviceModel, apple: AppleSignInModel, pairing: PairingModel) {
         self.model = model
         self.device = device
         self.apple = apple
+        self.pairing = pairing
         _browse = StateObject(wrappedValue: BrowseModel(
             client: { model.currentClient() }, sessionEnded: { await model.sessionEnded() }))
     }
@@ -36,7 +38,7 @@ struct MainTabView: View {
             .tabItem { Label("Activity", systemImage: "clock.arrow.circlepath").environment(\.symbolVariants, .none) }
 
             NavigationStack {
-                SettingsView(model: model, apple: apple)
+                SettingsView(model: model, apple: apple, pairing: pairing)
             }
             .tabItem { Label("Settings", systemImage: "gearshape").environment(\.symbolVariants, .none) }
         }
@@ -60,11 +62,11 @@ struct MainTabView: View {
 }
 
 #Preview("Dark") {
-    MainTabView(model: .preview, device: .preview, apple: .preview(.signedOut))
+    MainTabView(model: .preview, device: .preview, apple: .preview(.signedOut), pairing: .preview)
         .preferredColorScheme(.dark)
 }
 
 #Preview("Light, largest text") {
-    MainTabView(model: .preview, device: .preview, apple: .preview(.signedOut))
+    MainTabView(model: .preview, device: .preview, apple: .preview(.signedOut), pairing: .preview)
         .environment(\.dynamicTypeSize, .accessibility5)
 }

@@ -46,3 +46,13 @@ private struct PreviewVault: AppleVault {
     func save(_ stored: AppleStored) throws {}
     func clear() {}
 }
+
+extension PairingModel {
+    static var preview: PairingModel { PairingModel(store: PreviewStore()) }
+
+    private struct PreviewStore: PairingStore {
+        func load() -> Data? { nil }
+        func save(_ data: Data) throws {}
+        func clear() {}
+    }
+}
