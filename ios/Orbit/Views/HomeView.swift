@@ -17,8 +17,8 @@ struct HomeView: View {
     @State private var vpnAppMissing = false
     @EnvironmentObject private var installs: InstallModel
     @State private var removing: InstalledApp?
-    @State private var removeError: String?
-    @State private var removingNow = false
+    @State private var removeError: (app: String, message: String)?
+    @State private var removingNow: String?
 
     var body: some View {
         ScrollView {
@@ -201,6 +201,7 @@ struct HomeView: View {
                         .font(.callout).foregroundStyle(OrbitColor.textMuted)
                 }
             }
+            .accessibilityElement(children: .combine)
             if installs.installed.isEmpty {
                 Text("Nothing installed yet. Pick an app in Browse.")
                     .foregroundStyle(OrbitColor.textMuted)
@@ -217,13 +218,21 @@ struct HomeView: View {
                         }
                     }
                     .accessibilityElement(children: .combine)
-                    Button("Remove \(app.name)…") { removing = app }
-                        .buttonStyle(OrbitDestructiveStyle())
-                        .disabled(removingNow)
+                    if removingNow == app.installedBundleID {
+                        ProgressView("Removing \(app.name)…")
+                    } else {
+                        Button("Remove \(app.name)…") { removing = app }
+                            .buttonStyle(OrbitDestructiveStyle())
+                            .disabled(removingNow != nil)
+                            .accessibilityLabel("Remove \(app.name)")
+                            .accessibilityHint("Asks you to confirm")
+                    }
+                    if let removeError, removeError.app == app.installedBundleID {
+                        ErrorLabel(message: removeError.message)
+                    }
                 }
                 .padding(.top, OrbitSpace.s)
             }
-            if let removeError { ErrorLabel(message: removeError) }
         }
         .orbitCard()
         .confirmationDialog(
@@ -233,10 +242,16 @@ struct HomeView: View {
         ) { app in
             Button("Remove \(app.name)", role: .destructive) {
                 Task {
-                    removingNow = true
-                    removeError = await installs.remove(app)
-                    removingNow = false
-                    if let removeError { announce(removeError) }
+                    removeError = nil
+                    removingNow = app.installedBundleID
+                    let problem = await installs.remove(app)
+                    removingNow = nil
+                    if let problem {
+                        removeError = (app.installedBundleID, "Couldn't remove \(app.name). \(problem)")
+                        announce("Couldn't remove \(app.name). \(problem)")
+                    } else {
+                        announce("\(app.name) removed")
+                    }
                 }
             }
         } message: { app in
@@ -363,4 +378,20 @@ struct HomeView: View {
     }
     .environmentObject(InstallModel.previewWithApps)
     .preferredColorScheme(.dark)
+}
+
+#Preview("No apps, light") {
+    NavigationStack {
+        HomeView(device: .preview, connection: ConnectionModel(interfaces: { [] }), pairing: .previewWithFile, link: .preview(.ready), server: nil, expiry: Date().addingTimeInterval(5 * 86400))
+    }
+    .environmentObject(InstallModel.preview(.idle))
+    .preferredColorScheme(.light)
+}
+
+#Preview("Three apps, largest text") {
+    NavigationStack {
+        HomeView(device: .preview, connection: ConnectionModel(interfaces: { [NetworkInterface(name: "utun4", isUp: true, ipv4: "10.7.0.1")] }), pairing: .previewWithFile, link: .preview(.ready), server: nil, expiry: Date().addingTimeInterval(5 * 86400))
+    }
+    .environmentObject(InstallModel.previewWithApps)
+    .environment(\.dynamicTypeSize, .accessibility5)
 }
