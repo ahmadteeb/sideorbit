@@ -3,8 +3,12 @@ import XCTest
 
 private final class MemoryVault: AppleVault, @unchecked Sendable {
     var stored: AppleStored?
+    var failToSave = false
     func load() -> AppleStored? { stored }
-    func save(_ stored: AppleStored) throws { self.stored = stored }
+    func save(_ stored: AppleStored) throws {
+        if failToSave { throw KeychainError(status: -25299) }
+        self.stored = stored
+    }
     func clear() { stored = nil }
 }
 
@@ -91,6 +95,30 @@ final class AppleSignInModelTests: XCTestCase {
         XCTAssertEqual(model.errorMessage, "Your Apple ID or password is incorrect.")
         XCTAssertNil(vault.stored)
         XCTAssertFalse(model.errorMessage?.contains("wrong") ?? true)
+        XCTAssertEqual(model.password, "", "a failed attempt doesn't keep the password around")
+    }
+
+    func testAFailedKeychainSaveLeavesNoSessionBehind() async {
+        vault.failToSave = true
+        let model = model()
+        model.appleID = "ada@example.com"
+        model.password = "hunter2"
+        await model.signIn()
+        XCTAssertTrue(apple.forgotten)
+        XCTAssertEqual(model.phase, .signedOut)
+    }
+
+    func testClosingTheScreenCancelsAPendingCode() async {
+        apple.script = [TwoFactorPrompt(mode: .trustedDevice)]
+        let model = model()
+        model.appleID = "ada@example.com"
+        model.password = "hunter2"
+        let task = Task { await model.signIn() }
+        await waitUntilAsking(model)
+        model.abandon()
+        await task.value
+        XCTAssertEqual(apple.answers, [.cancel])
+        XCTAssertEqual(model.phase, .signedOut)
     }
 
     func testTwoFactorCodeIsPassedBack() async {

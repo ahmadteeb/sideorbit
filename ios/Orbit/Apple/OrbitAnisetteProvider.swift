@@ -12,6 +12,8 @@ struct OrbitAnisetteProvider: AnisetteDataProvider {
     var requiresLocalLibraries: Bool { false }
 
     private static let sessions = ProvisioningSessions()
+    /// The Orbit token must not follow a redirect to another host.
+    private static let urlSession = URLSession(configuration: .ephemeral, delegate: RefuseRedirects(), delegateQueue: nil)
 
     func getAnisetteHeaders(
         libDir: String, provisioningDir: String, identifier: [UInt8], adiPb: [UInt8]
@@ -24,7 +26,7 @@ struct OrbitAnisetteProvider: AnisetteDataProvider {
         call.httpBody = try JSONSerialization.data(withJSONObject: [
             "identifier": Self.hex(identifier), "adi_pb": Data(adiPb).base64EncodedString(),
         ])
-        let (data, response) = try await URLSession.shared.data(for: call)
+        let (data, response) = try await Self.urlSession.data(for: call)
         guard let http = response as? HTTPURLResponse else { throw Self.unavailable }
         guard http.statusCode == 200 else { throw Self.failure(status: http.statusCode) }
         guard let json = try JSONSerialization.jsonObject(with: data) as? [String: String] else { throw Self.unavailable }
@@ -42,7 +44,7 @@ struct OrbitAnisetteProvider: AnisetteDataProvider {
         var parts = URLComponents(url: call.url!, resolvingAgainstBaseURL: false)!
         parts.scheme = "wss"
         call.url = parts.url
-        let socket = URLSession.shared.webSocketTask(with: call)
+        let socket = Self.urlSession.webSocketTask(with: call)
         socket.resume()
         do {
             while true {
@@ -133,5 +135,14 @@ private final class ProvisioningSessions: @unchecked Sendable {
 
     func take(_ id: UInt32) -> URLSessionWebSocketTask? {
         lock.withLock { open.removeValue(forKey: id) }
+    }
+}
+
+private final class RefuseRedirects: NSObject, URLSessionTaskDelegate {
+    func urlSession(
+        _ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+        newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void
+    ) {
+        completionHandler(nil)
     }
 }

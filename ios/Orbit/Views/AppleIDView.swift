@@ -25,11 +25,15 @@ struct AppleIDView: View {
         }
         .background(OrbitColor.bg.ignoresSafeArea())
         .navigationTitle("Apple ID")
+        .onDisappear { model.abandon() }
         .onChange(of: model.errorCount) { _ in
             if let message = model.errorMessage { announce(message) }
         }
         .onChange(of: model.phase) { phase in
-            if case .asking = phase { code = "" }
+            if case .asking(let prompt) = phase {
+                code = ""
+                if let error = prompt.error { announce(error) }
+            }
         }
     }
 
@@ -38,7 +42,7 @@ struct AppleIDView: View {
             Text("Orbit signs apps with your free Apple ID. It stays on this iPhone, in the Keychain, and is never sent to Orbit servers.")
                 .foregroundStyle(OrbitColor.textMuted)
             VStack(alignment: .leading, spacing: OrbitSpace.s) {
-                Text("Apple ID").font(.headline).foregroundStyle(OrbitColor.text)
+                Text("Apple ID").font(.headline).foregroundStyle(OrbitColor.text).accessibilityHidden(true)
                 TextField("name@example.com", text: $model.appleID)
                     .keyboardType(.emailAddress)
                     .textContentType(.username)
@@ -49,7 +53,7 @@ struct AppleIDView: View {
                     .accessibilityLabel("Apple ID")
             }
             VStack(alignment: .leading, spacing: OrbitSpace.s) {
-                Text("Password").font(.headline).foregroundStyle(OrbitColor.text)
+                Text("Password").font(.headline).foregroundStyle(OrbitColor.text).accessibilityHidden(true)
                 SecureField("Password", text: $model.password)
                     .textContentType(.password)
                     .submitLabel(.go)
@@ -85,14 +89,16 @@ struct AppleIDView: View {
                 ErrorLabel(message: error)
             }
             VStack(alignment: .leading, spacing: OrbitSpace.s) {
-                Text("Verification code").font(.headline).foregroundStyle(OrbitColor.text)
+                Text("Verification code").font(.headline).foregroundStyle(OrbitColor.text).accessibilityHidden(true)
                 TextField("123456", text: $code)
                     .keyboardType(.numberPad)
                     .textContentType(.oneTimeCode)
+                    .submitLabel(.done)
+                    .onSubmit(verify)
                     .modifier(FieldStyle(focused: focus == .code))
                     .focused($focus, equals: .code)
                     .accessibilityLabel("Verification code")
-                Button("Verify") { model.answer(.code(code.trimmingCharacters(in: .whitespaces))) }
+                Button("Verify", action: verify)
                     .buttonStyle(OrbitPrimaryStyle())
                     .disabled(code.trimmingCharacters(in: .whitespaces).isEmpty)
             }
@@ -153,6 +159,11 @@ struct AppleIDView: View {
         }
     }
 
+    private func verify() {
+        let entered = code.trimmingCharacters(in: .whitespaces)
+        if !entered.isEmpty { model.answer(.code(entered)) }
+    }
+
     private func signIn() {
         focus = nil
         Task { await model.signIn() }
@@ -189,6 +200,19 @@ private struct FieldStyle: ViewModifier {
             mode: .sms, phones: [TrustedPhone(id: "1", number: "•• ••• 42")], activePhoneID: "1", error: "That code didn't work."))))
     }
     .preferredColorScheme(.light)
+}
+
+#Preview("Sign in, light, largest text") {
+    NavigationStack { AppleIDView(model: .preview(.signedOut)) }
+        .preferredColorScheme(.light)
+        .environment(\.dynamicTypeSize, .accessibility5)
+}
+
+#Preview("Verification, dark") {
+    NavigationStack {
+        AppleIDView(model: .preview(.asking(TwoFactorPrompt(mode: .trustedDevice))))
+    }
+    .preferredColorScheme(.dark)
 }
 
 #Preview("Signed in, largest text") {

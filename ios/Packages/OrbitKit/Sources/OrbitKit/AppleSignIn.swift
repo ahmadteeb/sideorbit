@@ -170,13 +170,20 @@ public final class AppleSignInModel: ObservableObject {
         }
         phase = .working("Signing in to Apple…")
         let secret = password
+        // Keep the typed password only as long as the attempt needs it.
+        password = ""
         do {
             let account = try await authenticator.signIn(appleID: id, password: secret) { [weak self] prompt in
                 guard let self else { return .cancel }
                 return await self.ask(prompt)
             }
-            try vault.save(AppleStored(account: account, password: remember ? secret : nil))
-            password = ""
+            do {
+                try vault.save(AppleStored(account: account, password: remember ? secret : nil))
+            } catch {
+                // Apple accepted the sign-in; don't leave a session behind that the app can't show.
+                authenticator.forget()
+                throw error
+            }
             appleID = ""
             phase = .signedIn(account)
         } catch is AppleSignInCancelled {
@@ -192,6 +199,11 @@ public final class AppleSignInModel: ObservableObject {
         self.pending = nil
         phase = .working(answer == .cancel ? "Cancelling…" : "Checking with Apple…")
         pending.resume(returning: answer)
+    }
+
+    /// The screen went away while Apple was waiting for a code.
+    public func abandon() {
+        if case .asking = phase { answer(.cancel) }
     }
 
     public func signOut() {

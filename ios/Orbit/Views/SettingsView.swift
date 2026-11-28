@@ -46,7 +46,7 @@ struct SettingsView: View {
                     }
                 }
             } header: {
-                Text("Apple ID").foregroundStyle(OrbitColor.textMuted)
+                Text("Signing").foregroundStyle(OrbitColor.textMuted)
             }
             .listRowBackground(OrbitColor.surface)
 
