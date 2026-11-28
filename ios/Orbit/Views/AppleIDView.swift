@@ -146,6 +146,13 @@ struct AppleIDView: View {
                 }
             }
             .orbitCard()
+            NavigationLink {
+                CertificatesScreen()
+            } label: {
+                Label("Signing certificate", systemImage: "checkmark.seal")
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .buttonStyle(OrbitSecondaryStyle())
             Button("Sign out of Apple ID", role: .destructive) { confirmingSignOut = true }
                 .buttonStyle(OrbitSecondaryStyle())
                 .foregroundStyle(OrbitColor.danger)
