@@ -10,9 +10,6 @@ packages:
   SideSign:
     url: https://github.com/SideStore/SideSign
     revision: 752d1ef602aa792a432ffa1e71646dc1ecf7363c
-  Minimuxer:
-    url: https://github.com/SideStore/minimuxer
-    revision: 12be70dc2627307a16bfd2dc7a009080d5bec909
 targets:
   Orbit:
     type: application
@@ -22,8 +19,6 @@ targets:
       - package: OrbitKit
       - package: SideSign
         product: SideSign
-      - package: Minimuxer
-        product: Minimuxer
     info:
       path: Orbit/Info.plist
       properties:
