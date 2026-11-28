@@ -161,7 +161,9 @@ func (e *env) confirm(token, site string) *httptest.ResponseRecorder {
 func (e *env) oauth(provider string, params url.Values) *httptest.ResponseRecorder {
 	e.t.Helper()
 	rec := e.callback(provider, params)
-	if m := hiddenToken.FindStringSubmatch(rec.Body.String()); rec.Code == http.StatusOK && m != nil {
+	body := rec.Body.String()
+	// The "was this yours?" page also carries a token, but only an answer settles it.
+	if m := hiddenToken.FindStringSubmatch(body); rec.Code == http.StatusOK && m != nil && !strings.Contains(body, "Was this account yours?") {
 		return e.confirm(m[1], "same-origin")
 	}
 	return rec
