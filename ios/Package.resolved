@@ -37,6 +37,15 @@
       }
     },
     {
+      "identity" : "remotepairingkit",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/mahee96/RemotePairingKit.git",
+      "state" : {
+        "branch" : "main",
+        "revision" : "e3f70d16c0c551540a533a39d540e78e5b0a60a8"
+      }
+    },
+    {
       "identity" : "sidesign",
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/SideStore/SideSign",
@@ -60,6 +69,15 @@
       "state" : {
         "revision" : "bb4ba815dab96d4edc1e0b86d7b9acf9ff973a84",
         "version" : "4.3.1"
+      }
+    },
+    {
+      "identity" : "zipfoundation",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/weichsel/ZIPFoundation.git",
+      "state" : {
+        "revision" : "e7048f0569f0ba37df26f8357f560b9d25e9a284",
+        "version" : "0.9.21"
       }
     }
   ],
